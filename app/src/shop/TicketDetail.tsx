@@ -370,14 +370,18 @@ export function TicketDetail() {
             </Select>
           </Field>
           <Field label="Model">
-            <Select value={ticket.model ?? ''} onChange={(e) => saveTicket({ model: e.target.value })}>
-              <option value="">—</option>
+            <Input
+              list="model-options"
+              defaultValue={ticket.model ?? ''}
+              key={ticket.model ?? ''}
+              onBlur={(e) => saveTicket({ model: e.target.value })}
+              placeholder="Type or pick a model"
+            />
+            <datalist id="model-options">
               {DRONE_MODELS.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
+                <option key={m} value={m} />
               ))}
-            </Select>
+            </datalist>
           </Field>
           <Field label="Nickname">
             <Input defaultValue={ticket.nickname ?? ''} onBlur={(e) => saveTicket({ nickname: e.target.value })} />

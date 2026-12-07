@@ -153,14 +153,12 @@ export function Intake() {
               </Select>
             </Field>
             <Field label="Model">
-              <Select value={model} onChange={(e) => setModel(e.target.value)}>
-                <option value="">—</option>
+              <Input list="model-options" value={model} onChange={(e) => setModel(e.target.value)} placeholder="Type or pick a model" />
+              <datalist id="model-options">
                 {DRONE_MODELS.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
+                  <option key={m} value={m} />
                 ))}
-              </Select>
+              </datalist>
             </Field>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
