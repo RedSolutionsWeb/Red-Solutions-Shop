@@ -12,6 +12,7 @@ interface BoardTicket {
   customer_id: number | null
   make: string | null
   model: string | null
+  serial: string | null
   issue: string | null
   tech_id: string | null
   warranty: string
@@ -154,6 +155,7 @@ export function JobBoard() {
                     </div>
                     <div className="card-title">{cust?.name ?? 'Unknown customer'}</div>
                     <div style={{ fontSize: 13 }}>{[t.make, t.model].filter(Boolean).join(' ')}</div>
+                    {t.serial && <div style={{ fontSize: 12, opacity: 0.6 }}>S/N {t.serial}</div>}
                     <div style={{ fontSize: 13, opacity: 0.6 }}>{issue}</div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                       <span>{tech?.name ?? ''}</span>
