@@ -6,7 +6,7 @@ import { useToast } from '../ui/Toast'
 import type { Customer, Dealer, Invoice, InvoiceLine, Order, Profile, Ticket } from '../lib/types'
 import { money } from '../lib/money'
 import { Button } from '../ui/Button'
-import { Select } from '../ui/Field'
+import { Input, Select } from '../ui/Field'
 import { Dialog } from '../ui/Dialog'
 import { Tag } from '../ui/Tag'
 import { downloadCsv, invoiceToQboRows, toCsv } from '../lib/qbo'
@@ -27,6 +27,7 @@ export function InvoiceDetail() {
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [qboItemNames, setQboItemNames] = useState<Record<string, string>>({})
   const [sendOpen, setSendOpen] = useState(false)
+  const [qboProof, setQboProof] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
 
@@ -107,9 +108,13 @@ export function InvoiceDetail() {
 
   async function sendToQbo() {
     if (!invoice) return
-    await supabase.from('invoices').update({ qbo_status: 'sent' }).eq('id', invoice.id)
-    setInvoice({ ...invoice, qbo_status: 'sent' })
+    const proof = qboProof.trim()
+    if (!proof) return
+    const link = proof.startsWith('http') ? proof : null
+    await supabase.from('invoices').update({ qbo_status: 'sent', qbo_invoice_id: proof, qbo_link: link }).eq('id', invoice.id)
+    setInvoice({ ...invoice, qbo_status: 'sent', qbo_invoice_id: proof, qbo_link: link })
     setSendOpen(false)
+    setQboProof('')
   }
 
   async function deleteInvoice() {
@@ -286,22 +291,44 @@ export function InvoiceDetail() {
 
       {sendOpen && (
         <Dialog
-          title={`Send ${invoice.id} to QuickBooks Online`}
-          onClose={() => setSendOpen(false)}
+          title={`Mark ${invoice.id} as sent to QuickBooks`}
+          onClose={() => {
+            setSendOpen(false)
+            setQboProof('')
+          }}
           actions={
             <>
-              <Button variant="secondary" onClick={() => setSendOpen(false)}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSendOpen(false)
+                  setQboProof('')
+                }}
+              >
                 Cancel
               </Button>
-              <Button variant="primary" onClick={sendToQbo}>
-                Send invoice
+              <Button variant="primary" onClick={sendToQbo} disabled={!qboProof.trim()}>
+                Mark as sent
               </Button>
             </>
           }
         >
-          Company file: RedSolutions LLC (connected). Lines post as products/services matching your inventory SKUs;
-          labor posts to Service Income. Sales tax is included for billable jobs and left off warranty and insurance
-          work.
+          <p>
+            This app has no live connection to QuickBooks — it can't create the invoice there for you. This just
+            marks it as handled in the shop system, for an invoice you've already entered into QuickBooks yourself
+            (by hand, or from the CSV below).
+          </p>
+          <p className="muted" style={{ fontSize: 12 }}>
+            Paste that invoice's QuickBooks link (copied from your browser's address bar while viewing it in
+            QuickBooks) or its invoice number below. Without this, there'd be no way to tell this invoice apart from
+            one nobody ever actually entered.
+          </p>
+          <Input
+            autoFocus
+            placeholder="QuickBooks invoice link or number"
+            value={qboProof}
+            onChange={(e) => setQboProof(e.target.value)}
+          />
         </Dialog>
       )}
 
