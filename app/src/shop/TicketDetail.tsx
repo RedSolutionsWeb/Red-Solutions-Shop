@@ -7,6 +7,7 @@ import { useReload } from './ReloadContext'
 import { useToast } from '../ui/Toast'
 import { money } from '../lib/money'
 import { STAGES } from '../lib/types'
+import { TicketQuotes } from './TicketQuotes'
 import type { Customer, LaborLine, PartLine, PartView, Profile, Ticket, TimeEntry, Warranty, BundlePricing } from '../lib/types'
 import { Button } from '../ui/Button'
 import { Field, Input, Select, Textarea } from '../ui/Field'
@@ -356,6 +357,8 @@ export function TicketDetail() {
         </div>
 
         <hr className="hr" />
+
+        <TicketQuotes ticketId={ticket.id} customerId={ticket.customer_id} status={ticket.status} />
 
         <div style={{ marginBottom: 16 }}>
           <div className="kicker" style={{ marginBottom: 6 }}>

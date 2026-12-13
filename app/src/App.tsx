@@ -28,6 +28,9 @@ import { Users } from './shop/Users'
 import { RequireOwner } from './shop/RequireOwner'
 import { RequireManager } from './shop/RequireManager'
 import { DealerPortalApp } from './dealer-portal/DealerPortalApp'
+import { Quotes } from './shop/Quotes'
+import { QuoteDetail } from './shop/QuoteDetail'
+import { QuoteSheet } from './shop/QuoteSheet'
 
 function Gate() {
   const { loading, identity } = useAuth()
@@ -42,8 +45,11 @@ function Gate() {
   return (
     <ReloadProvider>
       <Routes>
+        <Route path="quotes/:id/sheet" element={<QuoteSheet />} />
         <Route element={<Shell />}>
           <Route index element={<JobBoard />} />
+          <Route path="quotes" element={<Quotes />} />
+          <Route path="quotes/:id" element={<QuoteDetail />} />
           <Route path="intake" element={<Intake />} />
           <Route path="sale" element={<RetailSale />} />
           <Route path="tickets/:id" element={<TicketDetail />} />

@@ -285,11 +285,55 @@ export interface PurchaseOrderLine {
 export interface InvoiceLine {
   id: number
   invoice_id: string
-  kind: 'labor' | 'part' | 'bundle'
+  kind: 'labor' | 'part' | 'bundle' | 'other'
   description: string
   qty: number
   unit_price: number
   amount: number
   kit: BundleComponent[] | null
   sku: string | null
+}
+
+// ---- quotes (0053_quotes.sql)
+export type QuoteKind = 'sale' | 'repair'
+export type QuoteStatus = 'draft' | 'sent' | 'approved' | 'declined'
+export interface Quote {
+  id: string
+  kind: QuoteKind
+  is_template: boolean
+  title: string
+  customer_id: number | null
+  ticket_id: string | null
+  status: QuoteStatus
+  date: string
+  valid_until: string | null
+  prepared_by: string | null
+  notes: string | null
+  show_financing: boolean
+  down_pct: number | null
+  tax_exempt: boolean
+  invoice_id: string | null
+  approved_at: string | null
+  created_at: string
+}
+export interface QuoteLine {
+  id: number
+  quote_id: string
+  sort: number
+  section: string | null
+  kind: 'part' | 'labor' | 'other'
+  sku: string | null
+  description: string
+  details: string | null
+  qty: number
+  unit_price: number
+  income_account_id: number | null
+  image: string | null
+}
+export interface QuoteSettings {
+  default_valid_days: number
+  down_pct: number
+  included_text: string
+  terms_text: string
+  contact_line: string
 }
