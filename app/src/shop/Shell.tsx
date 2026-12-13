@@ -52,7 +52,7 @@ const NAV: NavItem[] = [
   { key: 'counts', label: 'Inventory count', path: '/counts' },
   {
     key: 'purchase-orders',
-    label: 'Purchase orders',
+    label: 'Incoming orders',
     path: '/purchase-orders',
     count: (c) => (c.openPOs > 0 ? c.openPOs : undefined),
   },

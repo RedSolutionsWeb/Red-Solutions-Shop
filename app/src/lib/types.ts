@@ -270,6 +270,22 @@ export interface PurchaseOrder {
   created_by: string | null
   created_at: string
   received_at: string | null
+  ordered_date: string
+  expected_date: string | null
+  supplier_ref: string | null
+}
+
+export type PurchaseOrderChargeKind = 'freight' | 'duty' | 'customs' | 'other'
+
+/** Freight, tariffs and customs on a PO — spread into the items' cost when they're received. Owner/sales only. */
+export interface PurchaseOrderCharge {
+  id: number
+  po_id: number
+  kind: PurchaseOrderChargeKind
+  description: string | null
+  amount: number
+  billed: boolean
+  bill_ref: string | null
 }
 
 export interface PurchaseOrderLine {
