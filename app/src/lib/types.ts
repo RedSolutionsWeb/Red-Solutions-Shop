@@ -17,6 +17,7 @@ export interface Profile {
   email: string
   role: Role
   must_change_password: boolean
+  created_at: string
 }
 
 export type FeedbackStatus = 'open' | 'resolved'
@@ -53,6 +54,7 @@ export interface DealerUser {
   dealer_id: number
   name: string
   email: string
+  created_at: string
 }
 
 export interface ShopSettings {
@@ -74,6 +76,7 @@ export interface Customer {
   parts_markup_pct: number | null
   labor_rate: number | null
   tax_exempt: boolean
+  created_at: string
 }
 
 export interface Part {
@@ -84,6 +87,11 @@ export interface Part {
   qty_on_hand: number
   cost: number | null // owner-only, via parts_view
   price: number
+  created_at: string
+  updated_at: string
+  qbo_item_name: string | null
+  qbo_item_id: string | null
+  is_active: boolean
   qbo_qty_on_hand: number | null
   qbo_qty_synced_at: string | null
   pn_needs_review: boolean
@@ -121,6 +129,7 @@ export interface Bundle {
   id: number
   sku: string
   name: string
+  created_at: string
 }
 
 export interface BundleLine {
@@ -158,6 +167,7 @@ export interface Ticket {
   tech_id: string | null
   warranty: Warranty
   claim: string | null
+  deleted_at: string | null
   status: TicketStatus
   opened_at: string
   notes: string | null
@@ -179,6 +189,7 @@ export interface LaborLine {
   description: string
   hours: number
   rate: number
+  created_at: string
 }
 
 export interface PartLine {
@@ -190,6 +201,7 @@ export interface PartLine {
   price: number
   bundle_id: number | null
   kit: BundleComponent[] | null
+  created_at: string
 }
 
 export interface Dealer {
@@ -201,6 +213,7 @@ export interface Dealer {
   discount_pct: number
   terms: string
   balance: number
+  created_at: string
 }
 
 export interface Order {
@@ -244,6 +257,7 @@ export interface Invoice {
   qbo_invoice_id: string | null
   qbo_link: string | null
   voided_at: string | null
+  created_at: string
 }
 
 export type PurchaseOrderStatus = 'ordered' | 'partial' | 'received' | 'cancelled'

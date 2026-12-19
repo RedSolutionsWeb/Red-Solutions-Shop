@@ -9,7 +9,14 @@ the Supabase + QuickBooks MCP tools, the same way a human operator would.
 ## What it does
 
 Find every Supabase invoice (project `nhhzcuwumpyopdatmpcz`) where
-`qbo_status = 'draft' and qbo_invoice_id is null`, and for each one:
+`qbo_status in ('draft', 'exported') and qbo_invoice_id is null and voided_at is null`,
+and for each one:
+
+(`exported` is included because `downloadInvoiceCsv()` in the app sets
+that status after a CSV download without ever writing `qbo_invoice_id` --
+same shape as the `qbo_status='sent'` bug found and fixed in invoice
+7213/HOBO Ag. Checking only `draft` would let an `exported` invoice go
+invisible to this sync forever the same way.)
 
 1. Resolve the customer and every line's product in QuickBooks.
 2. Create the matching invoice in QuickBooks Online.
