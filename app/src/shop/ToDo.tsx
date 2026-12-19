@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext'
 import { useReload } from './ReloadContext'
 import type { Profile, Todo } from '../lib/types'
 import { Button } from '../ui/Button'
-import { Input } from '../ui/Field'
+import { Textarea } from '../ui/Field'
 
 export function ToDo() {
   const { identity } = useAuth()
@@ -35,10 +35,22 @@ export function ToDo() {
     return profiles.find((p) => p.id === id)?.name ?? '—'
   }
 
+  // A pasted bulleted/numbered list should become one to-do per line, not
+  // one giant blob -- split on newlines and strip common list markers
+  // ("-", "*", "•", "1.", "1)") off the front of each line.
+  function splitItems(raw: string): string[] {
+    return raw
+      .split('\n')
+      .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+      .filter(Boolean)
+  }
+
   async function post() {
     if (!text.trim() || !myId) return
+    const items = splitItems(text)
+    if (items.length === 0) return
     setBusy(true)
-    await supabase.from('todos').insert({ text: text.trim(), created_by: myId })
+    await supabase.from('todos').insert(items.map((item) => ({ text: item, created_by: myId })))
     setText('')
     setBusy(false)
     bump()
@@ -72,18 +84,22 @@ export function ToDo() {
       </p>
 
       {isOwner && (
-        <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <Input
-            placeholder="e.g. Sweep the back shop, restock shrink wrap…"
+        <div style={{ marginTop: 16 }}>
+          <Textarea
+            placeholder={'One task per line — paste a bulleted or numbered list and each line becomes its own item.\nSweep the back shop\nRestock shrink wrap'}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') post()
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post()
             }}
+            style={{ minHeight: 90 }}
           />
-          <Button variant="primary" onClick={post} disabled={busy || !text.trim()}>
-            Post
-          </Button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+            <span className="muted" style={{ fontSize: 11 }}>Ctrl/Cmd + Enter to post</span>
+            <Button variant="primary" onClick={post} disabled={busy || !text.trim()}>
+              Post
+            </Button>
+          </div>
         </div>
       )}
 
