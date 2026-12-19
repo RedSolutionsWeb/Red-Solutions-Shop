@@ -7,6 +7,7 @@ import { useReload } from './ReloadContext'
 import { useToast } from '../ui/Toast'
 import { money } from '../lib/money'
 import { STAGES } from '../lib/types'
+import { TicketQuotes } from './TicketQuotes'
 import type { Customer, LaborLine, PartLine, PartView, Profile, Ticket, TimeEntry, Warranty, BundlePricing } from '../lib/types'
 import { Button } from '../ui/Button'
 import { Field, Input, Select, Textarea } from '../ui/Field'
@@ -323,9 +324,6 @@ export function TicketDetail() {
             ← Job board
           </Button>
           <div style={{ display: 'flex', gap: 8 }}>
-            <Button variant="secondary" onClick={() => navigate(`/tickets/${ticket.id}/quote`)}>
-              Print / download quote
-            </Button>
             {ticket.status === 'intake' && (
               <Button variant="ghost" onClick={() => setDeleteOpen(true)}>
                 Delete ticket
@@ -356,6 +354,8 @@ export function TicketDetail() {
         </div>
 
         <hr className="hr" />
+
+        <TicketQuotes ticketId={ticket.id} customerId={ticket.customer_id} status={ticket.status} />
 
         <div style={{ marginBottom: 16 }}>
           <div className="kicker" style={{ marginBottom: 6 }}>

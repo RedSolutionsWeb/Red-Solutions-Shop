@@ -270,6 +270,22 @@ export interface PurchaseOrder {
   created_by: string | null
   created_at: string
   received_at: string | null
+  ordered_date: string
+  expected_date: string | null
+  supplier_ref: string | null
+}
+
+export type PurchaseOrderChargeKind = 'freight' | 'duty' | 'customs' | 'other'
+
+/** Freight, tariffs and customs on a PO — spread into the items' cost when they're received. Owner/sales only. */
+export interface PurchaseOrderCharge {
+  id: number
+  po_id: number
+  kind: PurchaseOrderChargeKind
+  description: string | null
+  amount: number
+  billed: boolean
+  bill_ref: string | null
 }
 
 export interface PurchaseOrderLine {
@@ -279,17 +295,71 @@ export interface PurchaseOrderLine {
   description: string
   qty_ordered: number
   qty_received: number
+  qty_closed: number
+  closed_reason: string | null
   cost: number
 }
+
+export type ReceivingIssueKind = 'short' | 'damaged' | 'wrong_part' | 'extra' | 'other'
+export interface PoReceipt { id: number; po_id: number; po_line_id: number; sku: string; qty: number; received_by: string | null; received_at: string }
+export interface PoReceivingIssue {
+  id: number; po_id: number; po_line_id: number | null; kind: ReceivingIssueKind; qty: number | null; note: string | null
+  reported_by: string | null; reported_at: string; status: 'open' | 'resolved'; resolution: string | null; resolved_at: string | null
+}
+export interface ReceivingTodo { kind: 'late' | 'probably_here' | 'problem'; po_id: number; vendor: string; sku: string | null; description: string | null; qty: number | null; since: string | null; detail: string }
 
 export interface InvoiceLine {
   id: number
   invoice_id: string
-  kind: 'labor' | 'part' | 'bundle'
+  kind: 'labor' | 'part' | 'bundle' | 'other'
   description: string
   qty: number
   unit_price: number
   amount: number
   kit: BundleComponent[] | null
   sku: string | null
+}
+
+// ---- quotes (0058_quotes.sql)
+export type QuoteKind = 'sale' | 'repair'
+export type QuoteStatus = 'draft' | 'sent' | 'approved' | 'declined'
+export interface Quote {
+  id: string
+  kind: QuoteKind
+  is_template: boolean
+  title: string
+  customer_id: number | null
+  ticket_id: string | null
+  status: QuoteStatus
+  date: string
+  valid_until: string | null
+  prepared_by: string | null
+  notes: string | null
+  show_financing: boolean
+  down_pct: number | null
+  tax_exempt: boolean
+  invoice_id: string | null
+  approved_at: string | null
+  created_at: string
+}
+export interface QuoteLine {
+  id: number
+  quote_id: string
+  sort: number
+  section: string | null
+  kind: 'part' | 'labor' | 'other'
+  sku: string | null
+  description: string
+  details: string | null
+  qty: number
+  unit_price: number
+  income_account_id: number | null
+  image: string | null
+}
+export interface QuoteSettings {
+  default_valid_days: number
+  down_pct: number
+  included_text: string
+  terms_text: string
+  contact_line: string
 }

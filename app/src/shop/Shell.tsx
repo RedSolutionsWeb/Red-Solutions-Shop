@@ -34,6 +34,7 @@ const NAV: NavItem[] = [
   { key: 'todo', label: 'To-do list', path: '/todo' },
   { key: 'intake', label: 'New intake', path: '/intake' },
   { key: 'sale', label: 'Parts sale', path: '/sale' },
+  { key: 'quotes', label: 'Quotes', path: '/quotes' },
   { key: 'inventory', label: 'Inventory', path: '/inventory', count: (c) => c.parts },
   { key: 'bundles', label: 'Bundles', path: '/bundles', hidden: !BUNDLES_ENABLED, count: (c) => c.bundles },
   { key: 'customers', label: 'Customers', path: '/customers', count: (c) => c.customers },
@@ -51,7 +52,7 @@ const NAV: NavItem[] = [
   { key: 'counts', label: 'Inventory count', path: '/counts' },
   {
     key: 'purchase-orders',
-    label: 'Purchase orders',
+    label: 'Incoming orders',
     path: '/purchase-orders',
     count: (c) => (c.openPOs > 0 ? c.openPOs : undefined),
   },

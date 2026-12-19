@@ -1,247 +1,129 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { useAuth } from '../auth/AuthContext'
 import { useReload } from './ReloadContext'
 import { useToast } from '../ui/Toast'
-import type { PartView, Profile, PurchaseOrder, PurchaseOrderLine, PurchaseOrderStatus } from '../lib/types'
-import { money } from '../lib/money'
-import { Field, Input, Textarea } from '../ui/Field'
+import type {
+  PoReceipt,
+  PoReceivingIssue,
+  PurchaseOrder,
+  PurchaseOrderLine,
+  PurchaseOrderStatus,
+  ReceivingIssueKind,
+  ReceivingTodo,
+} from '../lib/types'
 import { Button } from '../ui/Button'
 import { Tag } from '../ui/Tag'
-import { Dialog } from '../ui/Dialog'
-import { searchParts } from '../lib/partSearch'
 
-interface DraftLine {
-  sku: string
-  name: string
-  qty: number
-  cost: number
-}
-
-const DEFAULT_VENDOR = 'Raptor Dynamic'
+// Purchase orders are made, priced and paid in the Books (Purchase orders). The shop
+// only sees what's coming and checks it in when it arrives — no prices here.
 
 function statusTag(s: PurchaseOrderStatus) {
-  if (s === 'ordered') return <Tag variant="outline">Ordered</Tag>
-  if (s === 'partial') return <Tag variant="accent">Partially received</Tag>
+  if (s === 'ordered') return <Tag variant="outline">On order</Tag>
+  if (s === 'partial') return <Tag variant="accent">Partly received</Tag>
   if (s === 'cancelled') return <Tag variant="outline">Cancelled</Tag>
   return <Tag variant="neutral">Received</Tag>
 }
 
+const todayIso = () => new Date().toLocaleDateString('en-CA')
+const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString() : '—')
+const isLate = (o: PurchaseOrder) => !!o.expected_date && (o.status === 'ordered' || o.status === 'partial') && o.expected_date < todayIso()
+const toCome = (l: PurchaseOrderLine) => Math.max(l.qty_ordered - l.qty_received - (l.qty_closed ?? 0), 0)
+
+export const issueLabel: Record<ReceivingIssueKind, string> = {
+  short: 'Short (less came than the packing slip)',
+  damaged: 'Damaged',
+  wrong_part: 'Wrong part sent',
+  extra: 'Extra sent (more than ordered)',
+  other: 'Something else',
+}
+const issueShort: Record<ReceivingIssueKind, string> = { short: 'Short', damaged: 'Damaged', wrong_part: 'Wrong part', extra: 'Extra', other: 'Problem' }
+
+const todoLabel: Record<ReceivingTodo['kind'], string> = { late: 'Late', probably_here: 'Probably here', problem: 'Problem' }
+
 export function PurchaseOrders() {
   const navigate = useNavigate()
-  const { identity } = useAuth()
-  const toast = useToast()
-  const role = identity?.kind === 'staff' ? identity.profile.role : null
-  const isManager = role === 'owner' || role === 'sales'
-
   const [orders, setOrders] = useState<PurchaseOrder[]>([])
-  const [parts, setParts] = useState<PartView[]>([])
-  const [creating, setCreating] = useState(false)
-  const [vendor, setVendor] = useState(DEFAULT_VENDOR)
-  const [notes, setNotes] = useState('')
-  const [skuText, setSkuText] = useState('')
-  const [qtyText, setQtyText] = useState('1')
-  const [costText, setCostText] = useState('')
-  const [lines, setLines] = useState<DraftLine[]>([])
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function load() {
-    const { data } = await supabase.from('purchase_orders').select('*').order('created_at', { ascending: false })
-    setOrders((data as PurchaseOrder[]) ?? [])
-  }
+  const [lines, setLines] = useState<PurchaseOrderLine[]>([])
+  const [todo, setTodo] = useState<ReceivingTodo[]>([])
+  const [showAll, setShowAll] = useState(false)
 
   useEffect(() => {
-    load()
-    supabase.from('parts_view').select('*').then(({ data }) => setParts((data as PartView[]) ?? []))
+    supabase.from('purchase_orders').select('*').order('created_at', { ascending: false }).then(({ data }) => setOrders((data as PurchaseOrder[]) ?? []))
+    supabase.from('purchase_order_lines').select('*').then(({ data }) => setLines((data as PurchaseOrderLine[]) ?? []))
+    supabase.from('receiving_todo').select('*').then(({ data }) => setTodo((data as ReceivingTodo[]) ?? []))
   }, [])
 
-  function resolveSku(text: string): PartView | null {
-    const raw = text.trim()
-    if (!raw) return null
-    const exact = parts.find((p) => p.sku.toLowerCase() === raw.toLowerCase())
-    if (exact) return exact
-    const beforeDash = raw.split('—')[0].trim()
-    const exact2 = parts.find((p) => p.sku.toLowerCase() === beforeDash.toLowerCase())
-    if (exact2) return exact2
-    const tokens = raw.toLowerCase().split(/[\s,()-]+/).filter(Boolean)
-    const matches = parts.filter((p) => {
-      const hay = `${p.sku} ${p.name} ${p.category ?? ''}`.toLowerCase()
-      return tokens.every((t) => hay.includes(t))
-    })
-    if (matches.length === 1) return matches[0]
-    if (matches.length === 0) setError('Type a SKU or part name')
-    else setError(`${matches.length} parts match — pick one from the list`)
-    return null
+  const list = orders.filter((o) => showAll || o.status === 'ordered' || o.status === 'partial')
+  const summary = (poId: number) => {
+    const ls = lines.filter((l) => l.po_id === poId)
+    const first = ls.slice(0, 2).map((l) => `${l.qty_ordered} × ${l.description}`).join(', ')
+    return ls.length > 2 ? `${first} +${ls.length - 2} more` : first
   }
-
-  function addLine() {
-    setError('')
-    const part = resolveSku(skuText)
-    if (!part) return
-    const qty = Math.max(1, Math.floor(Number(qtyText) || 1))
-    const cost = costText.trim() !== '' ? Number(costText) : part.cost ?? 0
-    setLines((prev) => {
-      const existing = prev.find((l) => l.sku === part.sku)
-      if (existing) return prev.map((l) => (l.sku === part.sku ? { ...l, qty: l.qty + qty } : l))
-      return [...prev, { sku: part.sku, name: part.name, qty, cost }]
-    })
-    setSkuText('')
-    setQtyText('1')
-    setCostText('')
-  }
-
-  function removeLine(sku: string) {
-    setLines((prev) => prev.filter((l) => l.sku !== sku))
-  }
-
-  const total = lines.reduce((s, l) => s + l.qty * l.cost, 0)
-
-  async function createOrder() {
-    setError('')
-    if (lines.length === 0) {
-      setError('Add at least one part.')
-      return
-    }
-    setBusy(true)
-    const { data, error: err } = await supabase.rpc('create_purchase_order', {
-      p_vendor: vendor,
-      p_notes: notes,
-      p_lines: lines.map((l) => ({ sku: l.sku, qty: l.qty, cost: l.cost })),
-    })
-    setBusy(false)
-    if (err) {
-      setError(err.message)
-      return
-    }
-    toast('Purchase order created')
-    setCreating(false)
-    setVendor(DEFAULT_VENDOR)
-    setNotes('')
-    setLines([])
-    load()
-    navigate(`/purchase-orders/${data}`)
-  }
+  const openIssues = (poId: number) => todo.filter((t) => t.po_id === poId && t.kind === 'problem').length
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2 style={{ margin: 0 }}>Purchase orders</h2>
-        {isManager && !creating && (
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            New purchase order
-          </Button>
-        )}
-      </div>
+      <h2 style={{ margin: 0 }}>Incoming orders</h2>
       <p className="muted" style={{ marginTop: 4 }}>
-        Enter what you ordered. When it shows up, whoever receives it marks each line in — inventory updates right
-        then.
+        When a shipment shows up, open its order and check in what's in the box — inventory updates right then. If something's
+        wrong, use <b>Report a problem</b> so the office can take it up with the vendor. Orders are placed in the Books.
       </p>
 
-      {creating && (
-        <div className="card elev-md" style={{ marginTop: 16, padding: 24 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}>
-            <Field label="Vendor">
-              <Input value={vendor} onChange={(e) => setVendor(e.target.value)} />
-            </Field>
-            <Field label="Notes (optional)">
-              <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={1} />
-            </Field>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 8, marginTop: 12 }}>
-            <Input
-              list="po-part-lookup"
-              placeholder={`Search ${parts.length} items…`}
-              value={skuText}
-              onChange={(e) => setSkuText(e.target.value)}
-            />
-            <datalist id="po-part-lookup">
-              {searchParts(parts, skuText).map((p) => (
-                <option key={p.sku} value={`${p.sku} — ${p.name}`}>
-                  {p.qty_on_hand} on hand
-                </option>
-              ))}
-            </datalist>
-            <Input placeholder="Qty" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
-            <Input placeholder="Unit cost" value={costText} onChange={(e) => setCostText(e.target.value)} />
-            <Button variant="secondary" onClick={addLine}>
-              Add
-            </Button>
-          </div>
-
-          {lines.length > 0 && (
-            <table className="table" style={{ marginTop: 12 }}>
-              <thead>
-                <tr>
-                  <th>SKU</th>
-                  <th>Part</th>
-                  <th>Qty</th>
-                  <th>Unit cost</th>
-                  <th>Line total</th>
-                  <th />
+      {todo.length > 0 && (
+        <div className="card" style={{ marginTop: 12, padding: 14, borderLeft: '4px solid var(--color-accent)' }}>
+          <b>Needs checking in or sorting out ({todo.length})</b>
+          <table className="table" style={{ marginTop: 8 }}>
+            <tbody>
+              {todo.map((t, i) => (
+                <tr key={i} style={{ cursor: 'pointer' }} onClick={() => navigate(`/purchase-orders/${t.po_id}`)}>
+                  <td style={{ width: 110 }}>
+                    <Tag variant={t.kind === 'problem' ? 'outline' : 'accent'}>{todoLabel[t.kind]}</Tag>
+                  </td>
+                  <td style={{ width: 150 }}>
+                    PO #{t.po_id} · {t.vendor}
+                  </td>
+                  <td style={{ fontSize: 13 }}>
+                    {t.description ? <b>{t.description} — </b> : null}
+                    {t.detail}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {lines.map((l) => (
-                  <tr key={l.sku}>
-                    <td>{l.sku}</td>
-                    <td>{l.name}</td>
-                    <td>{l.qty}</td>
-                    <td>{money(l.cost)}</td>
-                    <td>{money(l.qty * l.cost)}</td>
-                    <td>
-                      <button className="btn btn-ghost" onClick={() => removeLine(l.sku)}>
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, marginTop: 12 }}>
-            <span>Total</span>
-            <span>{money(total)}</span>
-          </div>
-
-          {error && <div style={{ color: 'var(--color-accent)', fontSize: 12, marginTop: 8 }}>{error}</div>}
-
-          <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setCreating(false)
-                setLines([])
-                setError('')
-              }}
-            >
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={createOrder} disabled={busy}>
-              Create purchase order
-            </Button>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
-      <table className="table" style={{ marginTop: 16 }}>
+      <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, marginTop: 12 }}>
+        <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show received and cancelled orders
+      </label>
+
+      <table className="table" style={{ marginTop: 12 }}>
         <thead>
           <tr>
-            <th>Vendor</th>
-            <th>Created</th>
+            <th>PO</th>
+            <th>From</th>
+            <th>What's coming</th>
+            <th>Ordered</th>
+            <th>Expected</th>
             <th>Status</th>
             <th />
           </tr>
         </thead>
         <tbody>
-          {orders.map((o) => (
+          {list.map((o) => (
             <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/purchase-orders/${o.id}`)}>
+              <td>#{o.id}</td>
               <td>{o.vendor}</td>
-              <td>{new Date(o.created_at).toLocaleDateString()}</td>
-              <td>{statusTag(o.status)}</td>
+              <td style={{ fontSize: 13 }}>{summary(o.id)}</td>
+              <td>{fmtDate(o.ordered_date)}</td>
+              <td style={isLate(o) ? { color: 'var(--color-accent)', fontWeight: 700 } : undefined}>
+                {fmtDate(o.expected_date)}
+                {isLate(o) ? ' · late' : ''}
+              </td>
+              <td>
+                {statusTag(o.status)} {openIssues(o.id) > 0 && <Tag variant="outline">{openIssues(o.id)} problem</Tag>}
+              </td>
               <td>
                 <button className="btn btn-ghost">Open</button>
               </td>
@@ -249,7 +131,7 @@ export function PurchaseOrders() {
           ))}
         </tbody>
       </table>
-      {orders.length === 0 && <div className="muted" style={{ padding: 16 }}>No purchase orders yet.</div>}
+      {list.length === 0 && <div className="muted" style={{ padding: 16 }}>Nothing on the way.</div>}
     </div>
   )
 }
@@ -257,30 +139,36 @@ export function PurchaseOrders() {
 export function PurchaseOrderDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { identity } = useAuth()
   const toast = useToast()
   const { bump } = useReload()
-  const role = identity?.kind === 'staff' ? identity.profile.role : null
-  const isManager = role === 'owner' || role === 'sales'
 
   const [order, setOrder] = useState<PurchaseOrder | null>(null)
   const [lines, setLines] = useState<PurchaseOrderLine[]>([])
-  const [profiles, setProfiles] = useState<Record<string, Profile>>({})
+  const [receipts, setReceipts] = useState<PoReceipt[]>([])
+  const [issues, setIssues] = useState<PoReceivingIssue[]>([])
+  const [names, setNames] = useState<Record<string, string>>({})
   const [receiveText, setReceiveText] = useState<Record<number, string>>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [cancelOpen, setCancelOpen] = useState(false)
+  const [confirmAll, setConfirmAll] = useState(false)
+  // problem form: line id, 0 = the whole shipment, null = closed
+  const [problemFor, setProblemFor] = useState<number | null>(null)
+  const [problem, setProblem] = useState<{ kind: ReceivingIssueKind; qty: string; note: string }>({ kind: 'short', qty: '', note: '' })
 
   async function load() {
     if (!id) return
-    const [{ data: o }, { data: ls }, { data: profs }] = await Promise.all([
+    const [{ data: o }, { data: ls }, { data: rs }, { data: is }, { data: ps }] = await Promise.all([
       supabase.from('purchase_orders').select('*').eq('id', id).single(),
       supabase.from('purchase_order_lines').select('*').eq('po_id', id).order('id'),
-      supabase.from('profiles').select('*'),
+      supabase.from('po_receipts').select('*').eq('po_id', id).order('received_at', { ascending: false }),
+      supabase.from('po_receiving_issues').select('*').eq('po_id', id).order('reported_at', { ascending: false }),
+      supabase.from('profiles').select('id, name'),
     ])
     setOrder(o as PurchaseOrder)
     setLines((ls as PurchaseOrderLine[]) ?? [])
-    setProfiles(Object.fromEntries(((profs as Profile[]) ?? []).map((p) => [p.id, p])))
+    setReceipts((rs as PoReceipt[]) ?? [])
+    setIssues((is as PoReceivingIssue[]) ?? [])
+    setNames(Object.fromEntries(((ps as { id: string; name: string }[]) ?? []).map((p) => [p.id, p.name])))
   }
 
   useEffect(() => {
@@ -288,11 +176,15 @@ export function PurchaseOrderDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
-  const total = useMemo(() => lines.reduce((s, l) => s + l.qty_ordered * l.cost, 0), [lines])
+  const left = useMemo(() => lines.reduce((s, l) => s + toCome(l), 0), [lines])
+  const lineName = (lineId: number | null) => {
+    const l = lines.find((x) => x.id === lineId)
+    return l ? `${l.sku} ${l.description}` : 'Whole shipment'
+  }
 
-  async function receiveLine(lineId: number) {
+  async function receiveLine(lineId: number, fallback: number) {
     const text = receiveText[lineId]
-    const qty = Number(text)
+    const qty = text === undefined || text === '' ? fallback : Number(text)
     if (!Number.isFinite(qty) || qty <= 0) {
       setError('Enter a quantity greater than 0')
       return
@@ -306,73 +198,94 @@ export function PurchaseOrderDetail() {
     }
     setError('')
     setReceiveText((prev) => ({ ...prev, [lineId]: '' }))
-    toast('Received — inventory updated')
+    toast('Checked in — inventory updated')
     bump()
     load()
   }
 
-  async function cancelOrder() {
-    if (!order) return
+  async function receiveAll() {
+    if (!confirmAll) {
+      setConfirmAll(true)
+      return
+    }
+    setConfirmAll(false)
     setBusy(true)
-    const { error: err } = await supabase.rpc('cancel_purchase_order', { p_po_id: order.id })
+    let done = 0
+    for (const l of lines) {
+      const q = toCome(l)
+      if (q <= 0) continue
+      const { error: err } = await supabase.rpc('receive_purchase_order_line', { p_line_id: l.id, p_qty: q })
+      if (err) {
+        setError(`${l.sku}: ${err.message}`)
+        break
+      }
+      done++
+    }
     setBusy(false)
-    setCancelOpen(false)
+    if (done) {
+      toast(`Checked in ${done} line${done === 1 ? '' : 's'} — inventory updated`)
+      bump()
+    }
+    load()
+  }
+
+  async function sendProblem() {
+    if (problemFor === null || !id) return
+    const qty = problem.qty === '' ? null : Number(problem.qty)
+    if (qty !== null && (!Number.isFinite(qty) || qty <= 0)) {
+      setError('Quantity must be more than 0, or leave it empty')
+      return
+    }
+    setBusy(true)
+    const { error: err } = await supabase.rpc('report_receiving_issue', {
+      p_po_id: Number(id),
+      p_line_id: problemFor === 0 ? null : problemFor,
+      p_kind: problem.kind,
+      p_qty: qty,
+      p_note: problem.note,
+    })
+    setBusy(false)
     if (err) {
       setError(err.message)
       return
     }
-    toast('Purchase order cancelled')
+    setError('')
+    setProblemFor(null)
+    setProblem({ kind: 'short', qty: '', note: '' })
+    toast('Problem sent to the office')
     load()
   }
 
   if (!order) return null
-
   const closed = order.status === 'received' || order.status === 'cancelled'
-  const anyReceived = lines.some((l) => l.qty_received > 0)
+  const openIssues = issues.filter((i) => i.status === 'open')
 
   return (
     <div>
       <Button variant="ghost" onClick={() => navigate('/purchase-orders')}>
-        ← Purchase orders
+        ← Incoming orders
       </Button>
       <div className="card elev-md" style={{ marginTop: 16, padding: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
-            <h3 style={{ margin: 0 }}>{order.vendor}</h3>
+            <h3 style={{ margin: 0 }}>
+              PO #{order.id} · {order.vendor}
+            </h3>
             <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>
-              Ordered {new Date(order.created_at).toLocaleString()}
-              {order.created_by && profiles[order.created_by] ? ` by ${profiles[order.created_by].name}` : ''}
+              Ordered {fmtDate(order.ordered_date)}
+              {order.supplier_ref ? ` · supplier order ${order.supplier_ref}` : ''}
+            </p>
+            <p style={{ fontSize: 13, marginTop: 4 }}>
+              Expected:{' '}
+              <b style={isLate(order) ? { color: 'var(--color-accent)' } : undefined}>
+                {fmtDate(order.expected_date)}
+                {isLate(order) ? ' · late' : ''}
+              </b>
             </p>
             {order.notes && <p style={{ fontSize: 13, marginTop: 4 }}>{order.notes}</p>}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {statusTag(order.status)}
-            {isManager && order.status !== 'cancelled' && !anyReceived && (
-              <Button variant="ghost" onClick={() => setCancelOpen(true)}>
-                Cancel order
-              </Button>
-            )}
-          </div>
+          {statusTag(order.status)}
         </div>
-
-        {cancelOpen && (
-          <Dialog
-            title="Cancel this purchase order?"
-            onClose={() => setCancelOpen(false)}
-            actions={
-              <>
-                <Button variant="secondary" onClick={() => setCancelOpen(false)}>
-                  Keep it
-                </Button>
-                <Button variant="primary" onClick={cancelOrder} disabled={busy}>
-                  Cancel order
-                </Button>
-              </>
-            }
-          >
-            Nothing on this order has been received yet, so this is safe.
-          </Dialog>
-        )}
 
         {error && <div style={{ color: 'var(--color-accent)', fontSize: 12, marginTop: 12 }}>{error}</div>}
 
@@ -382,24 +295,30 @@ export function PurchaseOrderDetail() {
               <th>SKU</th>
               <th>Part</th>
               <th>Ordered</th>
-              <th>Received</th>
-              <th>Unit cost</th>
-              {!closed && <th>Receive</th>}
+              <th>Checked in</th>
+              <th>Still to come</th>
+              {!closed && <th>Check in</th>}
+              {order.status !== 'cancelled' && <th />}
             </tr>
           </thead>
           <tbody>
             {lines.map((l) => {
-              const remaining = l.qty_ordered - l.qty_received
+              const remaining = toCome(l)
               const lineDone = remaining <= 0
               return (
                 <tr key={l.id}>
                   <td>{l.sku}</td>
-                  <td>{l.description}</td>
-                  <td>{l.qty_ordered}</td>
-                  <td style={{ fontWeight: lineDone ? 700 : 400, color: lineDone ? 'var(--color-accent)' : undefined }}>
-                    {l.qty_received}
+                  <td>
+                    {l.description}
+                    {(l.qty_closed ?? 0) > 0 && (
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {l.qty_closed} not coming — {l.closed_reason}
+                      </div>
+                    )}
                   </td>
-                  <td>{money(l.cost)}</td>
+                  <td>{l.qty_ordered}</td>
+                  <td style={{ fontWeight: lineDone ? 700 : 400, color: lineDone ? 'var(--color-accent)' : undefined }}>{l.qty_received}</td>
+                  <td>{lineDone ? <span className="muted">—</span> : remaining}</td>
                   {!closed && (
                     <td>
                       {lineDone ? (
@@ -417,11 +336,18 @@ export function PurchaseOrderDetail() {
                             value={receiveText[l.id] ?? ''}
                             onChange={(e) => setReceiveText((prev) => ({ ...prev, [l.id]: e.target.value }))}
                           />
-                          <Button variant="secondary" onClick={() => receiveLine(l.id)} disabled={busy}>
-                            Receive
+                          <Button variant="secondary" onClick={() => receiveLine(l.id, remaining)} disabled={busy}>
+                            Check in
                           </Button>
                         </div>
                       )}
+                    </td>
+                  )}
+                  {order.status !== 'cancelled' && (
+                    <td>
+                      <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => setProblemFor(l.id)}>
+                        Report a problem
+                      </button>
                     </td>
                   )}
                 </tr>
@@ -429,14 +355,110 @@ export function PurchaseOrderDetail() {
             })}
           </tbody>
         </table>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, marginTop: 12 }}>
-          <span>Order total</span>
-          <span>{money(total)}</span>
-        </div>
-        {order.status === 'received' && order.received_at && (
-          <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
-            Fully received {new Date(order.received_at).toLocaleString()}.
-          </p>
+
+        {!closed && (
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
+            <Button onClick={receiveAll} disabled={busy || left === 0}>
+              {confirmAll ? `Yes — check in all ${left}` : 'Everything arrived: check it all in'}
+            </Button>
+            {confirmAll && (
+              <button className="btn btn-ghost" onClick={() => setConfirmAll(false)}>
+                Cancel
+              </button>
+            )}
+            <span className="muted" style={{ fontSize: 12 }}>
+              {left} still to come. Count what's in the box; if only some came, type the number on that line. Empty box + Check in = all
+              that's left on the line.
+            </span>
+          </div>
+        )}
+        {order.status !== 'cancelled' && (
+          <button className="btn btn-ghost" style={{ fontSize: 12, marginTop: 8, padding: 0 }} onClick={() => setProblemFor(0)}>
+            Problem with the whole shipment?
+          </button>
+        )}
+
+        {problemFor !== null && (
+          <div className="card" style={{ marginTop: 12, padding: 14 }}>
+            <b>Report a problem — {lineName(problemFor === 0 ? null : problemFor)}</b>
+            <div style={{ display: 'grid', gridTemplateColumns: '260px 100px 1fr', gap: 8, marginTop: 8 }}>
+              <select className="input" value={problem.kind} onChange={(e) => setProblem({ ...problem, kind: e.target.value as ReceivingIssueKind })}>
+                {(Object.keys(issueLabel) as ReceivingIssueKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {issueLabel[k]}
+                  </option>
+                ))}
+              </select>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                placeholder="How many"
+                value={problem.qty}
+                onChange={(e) => setProblem({ ...problem, qty: e.target.value })}
+              />
+              <input
+                className="input"
+                placeholder="What happened (e.g. slip says 10, box had 6)"
+                value={problem.note}
+                onChange={(e) => setProblem({ ...problem, note: e.target.value })}
+              />
+            </div>
+            <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+              Only check in what's usable. Damaged or wrong parts stay out of stock until the office decides.
+            </p>
+            <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+              <Button onClick={sendProblem} disabled={busy}>
+                Send to the office
+              </Button>
+              <button className="btn btn-ghost" onClick={() => setProblemFor(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {issues.length > 0 && (
+          <>
+            <h4 style={{ marginTop: 20 }}>Problems {openIssues.length > 0 && <Tag variant="outline">{openIssues.length} open</Tag>}</h4>
+            <table className="table">
+              <tbody>
+                {issues.map((i) => (
+                  <tr key={i.id}>
+                    <td style={{ width: 90 }}>{new Date(i.reported_at).toLocaleDateString()}</td>
+                    <td>
+                      <b>{issueShort[i.kind]}</b>
+                      {i.qty ? ` ${i.qty}` : ''} · {lineName(i.po_line_id)}
+                      {i.note && <div style={{ fontSize: 12 }}>{i.note}</div>}
+                    </td>
+                    <td style={{ fontSize: 12 }}>{i.reported_by ? names[i.reported_by] ?? '' : ''}</td>
+                    <td style={{ fontSize: 12 }}>
+                      {i.status === 'open' ? <Tag variant="accent">Waiting on the office</Tag> : <>Handled: {i.resolution}</>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+
+        <h4 style={{ marginTop: 20 }}>Checked in</h4>
+        {receipts.length === 0 ? (
+          <p className="muted" style={{ fontSize: 13 }}>Nothing checked in yet.</p>
+        ) : (
+          <table className="table">
+            <tbody>
+              {receipts.map((r) => (
+                <tr key={r.id}>
+                  <td style={{ width: 170 }}>{new Date(r.received_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</td>
+                  <td>
+                    {r.qty} × {lineName(r.po_line_id)}
+                  </td>
+                  <td style={{ fontSize: 12 }}>{r.received_by ? names[r.received_by] ?? '' : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </div>
     </div>
