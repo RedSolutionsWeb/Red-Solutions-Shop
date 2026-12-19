@@ -11,7 +11,6 @@ export interface NavCounts {
   invoices: number
   openFeedback: number
   openPOs: number
-  openTodos: number
 }
 
 const empty: NavCounts = {
@@ -24,7 +23,6 @@ const empty: NavCounts = {
   invoices: 0,
   openFeedback: 0,
   openPOs: 0,
-  openTodos: 0,
 }
 
 // Not live-subscribed — refetched by bumping `reloadKey` after a mutation
@@ -35,7 +33,7 @@ export function useNavCounts(reloadKey: number, isManager: boolean) {
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const [tickets, parts, bundles, customers, invoices, feedback, purchaseOrders, todos] = await Promise.all([
+      const [tickets, parts, bundles, customers, invoices, feedback, purchaseOrders] = await Promise.all([
         supabase.from('tickets').select('id', { count: 'exact', head: true }).neq('status', 'invoiced').is('deleted_at', null),
         supabase.from('parts_view').select('sku', { count: 'exact', head: true }),
         supabase.from('bundles').select('id', { count: 'exact', head: true }),
@@ -43,7 +41,6 @@ export function useNavCounts(reloadKey: number, isManager: boolean) {
         supabase.from('invoices').select('id', { count: 'exact', head: true }).is('voided_at', null),
         supabase.from('feedback').select('id', { count: 'exact', head: true }).eq('status', 'open'),
         supabase.from('purchase_orders').select('id', { count: 'exact', head: true }).in('status', ['ordered', 'partial']),
-        supabase.from('todos').select('id', { count: 'exact', head: true }).eq('done', false),
       ])
       let pendingOrders = 0
       let dealers = 0
@@ -69,7 +66,6 @@ export function useNavCounts(reloadKey: number, isManager: boolean) {
           dealers,
           openFeedback: feedback.count ?? 0,
           openPOs: purchaseOrders.count ?? 0,
-          openTodos: todos.count ?? 0,
         })
       }
     }

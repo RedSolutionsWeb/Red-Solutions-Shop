@@ -31,7 +31,7 @@ const BUNDLES_ENABLED = false
 
 const NAV: NavItem[] = [
   { key: 'board', label: 'Job board', path: '/', count: (c) => c.openTickets },
-  { key: 'todo', label: 'To-do list', path: '/todo', count: (c) => (c.openTodos > 0 ? c.openTodos : undefined) },
+  { key: 'todo', label: 'To-do list', path: '/todo' },
   { key: 'intake', label: 'New intake', path: '/intake' },
   { key: 'sale', label: 'Parts sale', path: '/sale' },
   { key: 'inventory', label: 'Inventory', path: '/inventory', count: (c) => c.parts },

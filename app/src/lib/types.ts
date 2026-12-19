@@ -34,14 +34,18 @@ export interface Feedback {
   reporter_seen: boolean
 }
 
-export interface Todo {
+export interface TodoList {
+  id: true
+  text: string
+  updated_at: string
+  updated_by: string | null
+}
+
+export interface TodoDoneEntry {
   id: number
   text: string
   created_by: string
   created_at: string
-  done: boolean
-  done_at: string | null
-  done_by: string | null
 }
 
 export interface DealerUser {
