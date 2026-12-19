@@ -12,6 +12,7 @@ import { Button } from '../ui/Button'
 import { Field, Input, Select, Textarea } from '../ui/Field'
 import { Dialog } from '../ui/Dialog'
 import { DRONE_MAKES, DRONE_MODELS } from '../lib/droneOptions'
+import { SERVICE_PRESETS } from '../lib/servicePresets'
 import { searchParts } from '../lib/partSearch'
 
 function formatElapsed(ms: number) {
@@ -58,6 +59,7 @@ export function TicketDetail() {
   const [pullQty, setPullQty] = useState('1')
   const [bundlePick, setBundlePick] = useState('')
   const [bundleQty, setBundleQty] = useState('1')
+  const [servicePick, setServicePick] = useState('')
   const [laborDesc, setLaborDesc] = useState('')
   const [laborHours, setLaborHours] = useState('')
   const [laborRate, setLaborRate] = useState(String(settings.labor_rate))
@@ -206,6 +208,15 @@ export function TicketDetail() {
 
   async function removeLabor(lineId: number) {
     await supabase.from('labor_lines').delete().eq('id', lineId)
+    load()
+  }
+
+  async function addServicePreset() {
+    if (!ticket || !servicePick) return
+    const preset = SERVICE_PRESETS.find((p) => p.label === servicePick)
+    if (!preset) return
+    await supabase.from('labor_lines').insert({ ticket_id: ticket.id, description: preset.label, hours: 1, rate: preset.amount })
+    setServicePick('')
     load()
   }
 
@@ -540,6 +551,19 @@ export function TicketDetail() {
             ))}
           </tbody>
         </table>
+        <div style={{ display: 'grid', gridTemplateColumns: '2fr auto', gap: 8, marginTop: 8 }}>
+          <Select value={servicePick} onChange={(e) => setServicePick(e.target.value)}>
+            <option value="">Flat-fee service…</option>
+            {SERVICE_PRESETS.map((p) => (
+              <option key={p.label} value={p.label}>
+                {p.label} — {money(p.amount)}
+              </option>
+            ))}
+          </Select>
+          <Button variant="secondary" onClick={addServicePreset} disabled={!servicePick}>
+            Add service
+          </Button>
+        </div>
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 8, marginTop: 8 }}>
           <Input placeholder="Replace front left arm assembly" value={laborDesc} onChange={(e) => setLaborDesc(e.target.value)} />
           <Input placeholder="Hrs" value={laborHours} onChange={(e) => setLaborHours(e.target.value)} />
