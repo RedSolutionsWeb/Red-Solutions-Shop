@@ -35,14 +35,44 @@ export function ToDo() {
     return profiles.find((p) => p.id === id)?.name ?? '—'
   }
 
-  // A pasted bulleted/numbered list should become one to-do per line, not
-  // one giant blob -- split on newlines and strip common list markers
-  // ("-", "*", "•", "1.", "1)") off the front of each line.
+  // A pasted outline can nest several levels deep (a category header, then
+  // bullets, then sub-bullets under those). Flattening every line to its
+  // own item would strand a leaf like "S/N" with no idea it was about
+  // "Warranty batteries". Instead: track indent depth, and for each leaf
+  // line (one with no more-indented line right after it) emit the full
+  // breadcrumb from its nearest header down through its bullet ancestors.
+  // An unmarked line (no "-"/"*"/"•"/"1." in front) is treated as a header
+  // and always starts a fresh breadcrumb, even if it has no children of
+  // its own.
   function splitItems(raw: string): string[] {
-    return raw
+    type Line = { text: string; width: number; marked: boolean }
+    const lines: Line[] = raw
       .split('\n')
-      .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
-      .filter(Boolean)
+      .map((line) => {
+        const m = line.match(/^(\s*)(?:[-*•]|\d+[.)])\s+(.*)$/)
+        if (m) return { text: m[2].trim(), width: m[1].length, marked: true }
+        const text = line.trim()
+        return text ? { text, width: -1, marked: false } : null
+      })
+      .filter((l): l is Line => l !== null && l.text !== '')
+
+    const items: string[] = []
+    const stack: Line[] = []
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      if (!line.marked) {
+        stack.length = 0
+      } else {
+        while (stack.length && stack[stack.length - 1].marked && stack[stack.length - 1].width >= line.width) {
+          stack.pop()
+        }
+      }
+      stack.push(line)
+      const next = lines[i + 1]
+      const hasChildren = !!next && next.marked && next.width > line.width
+      if (!hasChildren) items.push(stack.map((s) => s.text).join(' › '))
+    }
+    return items
   }
 
   async function post() {
@@ -86,7 +116,10 @@ export function ToDo() {
       {isOwner && (
         <div style={{ marginTop: 16 }}>
           <Textarea
-            placeholder={'One task per line — paste a bulleted or numbered list and each line becomes its own item.\nSweep the back shop\nRestock shrink wrap'}
+            placeholder={
+              'Paste a bulleted/numbered list — nested sub-bullets become their own item labeled with their parent.\n' +
+              'Sweep the back shop\nRestock shrink wrap\nWarranty batteries\n   S/N\n   Codes / not'
+            }
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
