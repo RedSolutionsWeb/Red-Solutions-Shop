@@ -34,6 +34,16 @@ export interface Feedback {
   reporter_seen: boolean
 }
 
+export interface Todo {
+  id: number
+  text: string
+  created_by: string
+  created_at: string
+  done: boolean
+  done_at: string | null
+  done_by: string | null
+}
+
 export interface DealerUser {
   id: string
   dealer_id: number
