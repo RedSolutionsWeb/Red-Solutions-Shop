@@ -324,9 +324,6 @@ export function TicketDetail() {
             ← Job board
           </Button>
           <div style={{ display: 'flex', gap: 8 }}>
-            <Button variant="secondary" onClick={() => navigate(`/tickets/${ticket.id}/quote`)}>
-              Print / download quote
-            </Button>
             {ticket.status === 'intake' && (
               <Button variant="ghost" onClick={() => setDeleteOpen(true)}>
                 Delete ticket
