@@ -295,8 +295,18 @@ export interface PurchaseOrderLine {
   description: string
   qty_ordered: number
   qty_received: number
+  qty_closed: number
+  closed_reason: string | null
   cost: number
 }
+
+export type ReceivingIssueKind = 'short' | 'damaged' | 'wrong_part' | 'extra' | 'other'
+export interface PoReceipt { id: number; po_id: number; po_line_id: number; sku: string; qty: number; received_by: string | null; received_at: string }
+export interface PoReceivingIssue {
+  id: number; po_id: number; po_line_id: number | null; kind: ReceivingIssueKind; qty: number | null; note: string | null
+  reported_by: string | null; reported_at: string; status: 'open' | 'resolved'; resolution: string | null; resolved_at: string | null
+}
+export interface ReceivingTodo { kind: 'late' | 'probably_here' | 'problem'; po_id: number; vendor: string; sku: string | null; description: string | null; qty: number | null; since: string | null; detail: string }
 
 export interface InvoiceLine {
   id: number
