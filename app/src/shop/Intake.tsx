@@ -24,6 +24,8 @@ export function Intake() {
   const [model, setModel] = useState('')
   const [nickname, setNickname] = useState('')
   const [serial, setSerial] = useState('')
+  const [batterySerials, setBatterySerials] = useState<string[]>(Array(6).fill(''))
+  const [chargerSerials, setChargerSerials] = useState<string[]>(Array(3).fill(''))
   const [techId, setTechId] = useState('')
   const [warranty, setWarranty] = useState<Warranty>('none')
   const [issue, setIssue] = useState('')
@@ -52,6 +54,11 @@ export function Intake() {
       setPhone(c.phone ?? '')
       setEmail(c.email ?? '')
     }
+  }
+
+  function serialsOrNull(arr: string[]) {
+    const trimmed = arr.map((s) => s.trim())
+    return trimmed.some(Boolean) ? trimmed : null
   }
 
   async function onSubmit() {
@@ -85,6 +92,8 @@ export function Intake() {
           model,
           nickname,
           serial,
+          battery_serials: serialsOrNull(batterySerials),
+          charger_serials: serialsOrNull(chargerSerials),
           issue,
           tech_id: techId || null,
           warranty,
@@ -169,6 +178,30 @@ export function Intake() {
               <Input value={serial} onChange={(e) => setSerial(e.target.value)} />
             </Field>
           </div>
+          <Field label="Battery serial numbers">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              {batterySerials.map((v, i) => (
+                <Input
+                  key={i}
+                  value={v}
+                  placeholder={`Battery ${i + 1}`}
+                  onChange={(e) => setBatterySerials((prev) => prev.map((x, idx) => (idx === i ? e.target.value : x)))}
+                />
+              ))}
+            </div>
+          </Field>
+          <Field label="Charger serial numbers">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              {chargerSerials.map((v, i) => (
+                <Input
+                  key={i}
+                  value={v}
+                  placeholder={`Charger ${i + 1}`}
+                  onChange={(e) => setChargerSerials((prev) => prev.map((x, idx) => (idx === i ? e.target.value : x)))}
+                />
+              ))}
+            </div>
+          </Field>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Field label="Tech assigned">
               <Select value={techId} onChange={(e) => setTechId(e.target.value)}>

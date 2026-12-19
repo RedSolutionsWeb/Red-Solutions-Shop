@@ -154,6 +154,14 @@ export function TicketDetail() {
     bump()
   }
 
+  function saveSerialAt(field: 'battery_serials' | 'charger_serials', size: number, i: number, value: string) {
+    if (!ticket) return
+    const arr = [...(ticket[field] ?? Array(size).fill(''))]
+    arr[i] = value
+    const trimmed = arr.map((s) => (s ?? '').trim())
+    saveTicket({ [field]: trimmed.some(Boolean) ? trimmed : null })
+  }
+
   const laborTotal = labor.reduce((s, l) => s + Number(l.hours) * Number(l.rate), 0)
   const partsTotal = partLines.reduce((s, p) => s + Number(p.qty) * Number(p.price), 0)
   const partsCount = partLines.reduce((s, p) => s + Number(p.qty), 0)
@@ -396,6 +404,34 @@ export function TicketDetail() {
               </Button>
             </div>
           )}
+          <div style={{ gridColumn: '1 / -1' }}>
+            <Field label="Battery serial numbers">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 8 }}>
+                {Array.from({ length: 6 }, (_, i) => (
+                  <Input
+                    key={i}
+                    defaultValue={ticket.battery_serials?.[i] ?? ''}
+                    placeholder={`Battery ${i + 1}`}
+                    onBlur={(e) => saveSerialAt('battery_serials', 6, i, e.target.value)}
+                  />
+                ))}
+              </div>
+            </Field>
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <Field label="Charger serial numbers">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                {Array.from({ length: 3 }, (_, i) => (
+                  <Input
+                    key={i}
+                    defaultValue={ticket.charger_serials?.[i] ?? ''}
+                    placeholder={`Charger ${i + 1}`}
+                    onBlur={(e) => saveSerialAt('charger_serials', 3, i, e.target.value)}
+                  />
+                ))}
+              </div>
+            </Field>
+          </div>
           <Field label="Tech assigned">
             <Select value={ticket.tech_id ?? ''} onChange={(e) => saveTicket({ tech_id: e.target.value || null })}>
               <option value="">—</option>

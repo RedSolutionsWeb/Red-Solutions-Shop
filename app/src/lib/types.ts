@@ -137,6 +137,8 @@ export interface Ticket {
   model: string | null
   nickname: string | null
   serial: string | null
+  battery_serials: string[] | null
+  charger_serials: string[] | null
   issue: string | null
   tech_id: string | null
   warranty: Warranty
