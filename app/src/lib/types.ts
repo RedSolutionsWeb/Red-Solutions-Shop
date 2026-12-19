@@ -320,7 +320,7 @@ export interface InvoiceLine {
   sku: string | null
 }
 
-// ---- quotes (0053_quotes.sql)
+// ---- quotes (0058_quotes.sql)
 export type QuoteKind = 'sale' | 'repair'
 export type QuoteStatus = 'draft' | 'sent' | 'approved' | 'declined'
 export interface Quote {
