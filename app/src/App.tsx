@@ -9,6 +9,7 @@ import { JobBoard } from './shop/JobBoard'
 import { Intake } from './shop/Intake'
 import { RetailSale } from './shop/RetailSale'
 import { TicketDetail } from './shop/TicketDetail'
+import { TicketQuote } from './shop/TicketQuote'
 import { Inventory } from './shop/Inventory'
 import { Bundles } from './shop/Bundles'
 import { Customers } from './shop/Customers'
@@ -45,6 +46,7 @@ function Gate() {
           <Route path="intake" element={<Intake />} />
           <Route path="sale" element={<RetailSale />} />
           <Route path="tickets/:id" element={<TicketDetail />} />
+          <Route path="tickets/:id/quote" element={<TicketQuote />} />
           <Route path="inventory" element={<Inventory />} />
           <Route path="bundles" element={<Bundles />} />
           <Route path="customers" element={<Customers />} />

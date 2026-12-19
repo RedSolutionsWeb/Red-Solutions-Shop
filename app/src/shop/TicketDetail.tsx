@@ -322,11 +322,16 @@ export function TicketDetail() {
           <Button variant="ghost" onClick={() => navigate('/')}>
             ← Job board
           </Button>
-          {ticket.status === 'intake' && (
-            <Button variant="ghost" onClick={() => setDeleteOpen(true)}>
-              Delete ticket
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button variant="secondary" onClick={() => navigate(`/tickets/${ticket.id}/quote`)}>
+              Print / download quote
             </Button>
-          )}
+            {ticket.status === 'intake' && (
+              <Button variant="ghost" onClick={() => setDeleteOpen(true)}>
+                Delete ticket
+              </Button>
+            )}
+          </div>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 8 }}>

@@ -59,6 +59,7 @@ export interface Customer {
   email: string | null
   parts_markup_pct: number | null
   labor_rate: number | null
+  tax_exempt: boolean
 }
 
 export interface Part {
