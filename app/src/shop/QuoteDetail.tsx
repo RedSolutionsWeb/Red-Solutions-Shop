@@ -46,6 +46,7 @@ export function QuoteDetail() {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [parts, setParts] = useState<PartView[]>([])
   const [bundles, setBundles] = useState<BundlePricing[]>([])
+  const [typedPriceSkus, setTypedPriceSkus] = useState<string[]>([])
   const [photos, setPhotos] = useState<Record<string, string>>({})
   const [accounts, setAccounts] = useState<IncomeAccount[]>([])
   const [people, setPeople] = useState<Profile[]>([])
@@ -68,7 +69,7 @@ export function QuoteDetail() {
   const [otherAcct, setOtherAcct] = useState('')
 
   async function load() {
-    const [qr, lr, cr, pr, ph, ac, pe, ss, bu] = await Promise.all([
+    const [qr, lr, cr, pr, ph, ac, pe, ss, bu, tp] = await Promise.all([
       supabase.from('quotes').select('*').eq('id', id).maybeSingle(),
       supabase.from('quote_lines').select('*').eq('quote_id', id).order('sort').order('id'),
       supabase.from('customers').select('*').order('name'),
@@ -78,6 +79,7 @@ export function QuoteDetail() {
       supabase.from('profiles').select('*').order('name'),
       supabase.from('shop_settings').select('tax_rate').maybeSingle(),
       supabase.from('bundle_pricing').select('*').order('name'),
+      supabase.from('parts').select('sku').eq('price_per_sale', true),
     ])
     setQ(qr.data as Quote)
     setLines((lr.data as QuoteLine[]) ?? [])
@@ -87,6 +89,7 @@ export function QuoteDetail() {
     setAccounts((ac.data as IncomeAccount[]) ?? [])
     setPeople(((pe.data as Profile[]) ?? []).filter((p) => p.role === 'owner' || p.role === 'sales'))
     setBundles((bu.data as BundlePricing[]) ?? [])
+    setTypedPriceSkus(((tp.data as { sku: string }[]) ?? []).map((p) => p.sku))
     if (ss.data) setTaxRate(Number((ss.data as { tax_rate: number }).tax_rate))
   }
   useEffect(() => {
@@ -100,6 +103,7 @@ export function QuoteDetail() {
   const subtotal = lines.reduce((s, l) => s + Math.round(l.qty * l.unit_price * 100) / 100, 0)
   const tax = exempt ? 0 : Math.round(subtotal * taxRate * 100) / 100
   const cost = lines.reduce((s, l) => s + (l.kind === 'part' ? l.qty * Number(parts.find((p) => p.sku === l.sku)?.cost ?? 0) : 0), 0)
+  const needsPrice = (l: QuoteLine) => l.unit_price === 0 && !!l.sku && typedPriceSkus.includes(l.sku)
   const sections = useMemo(() => [...new Set(lines.map((l) => l.section ?? ''))], [lines])
   const suggestions = useMemo(() => searchParts(parts, skuText), [parts, skuText])
 
@@ -256,6 +260,7 @@ export function QuoteDetail() {
         {!locked && <Button variant="ghost" onClick={() => setConfirmDelete(true)}>Delete</Button>}
       </div>
       {error && <p style={{ color: 'var(--color-accent)' }}>{error}</p>}
+      {lines.filter(needsPrice).map((l) => <p key={l.id} style={{ color: 'var(--color-accent)', fontWeight: 700 }}>Type in a price for {l.description}.</p>)}
       {templateName !== null && (
         <Dialog title="Save as template" onClose={() => setTemplateName(null)}
           actions={<><Button onClick={() => setTemplateName(null)}>Cancel</Button><Button variant="primary" onClick={() => saveTemplate(templateName)}>Save template</Button></>}>
@@ -404,7 +409,7 @@ export function QuoteDetail() {
               <Field label="Kit — added as its individual items">
                 <Select value={kitPick} onChange={(e) => setKitPick(e.target.value)}>
                   <option value="">Pick a kit…</option>
-                  {bundles.map((b) => <option key={b.bundle_id} value={b.bundle_id}>{b.name} — {money(b.retail_total)}</option>)}
+                  {bundles.map((b) => <option key={b.bundle_id} value={b.bundle_id}>{b.name} — {money(b.retail_total)}{b.components.some((c) => typedPriceSkus.includes(c.sku)) ? ' + the used drone (you type its price)' : ''}</option>)}
                 </Select>
               </Field>
               <Field label="Qty"><Input value={kitQty} onChange={(e) => setKitQty(e.target.value)} /></Field>

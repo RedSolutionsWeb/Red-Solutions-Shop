@@ -56,7 +56,7 @@ const CSS = `
 }
 `
 
-interface Data { q: Quote; lines: QuoteLine[]; customer: Customer | null; settings: QuoteSettings; photos: Record<string, string>; preparer: Profile | null; taxRate: number }
+interface Data { q: Quote; lines: QuoteLine[]; customer: Customer | null; settings: QuoteSettings; photos: Record<string, string>; typedPriceSkus: string[]; preparer: Profile | null; taxRate: number }
 
 export function QuoteSheet() {
   const { id } = useParams()
@@ -85,12 +85,14 @@ export function QuoteSheet() {
       const lines = (lr.data as QuoteLine[]) ?? []
       const skus = lines.filter((l) => l.sku).map((l) => l.sku as string)
       const ph = skus.length ? await supabase.from('part_photos').select('sku,image').in('sku', skus) : { data: [] }
+      const tp = skus.length ? await supabase.from('parts').select('sku').in('sku', skus).eq('price_per_sale', true) : { data: [] }
       setD({
         q: quote,
         lines,
         customer: (cr.data as Customer) ?? null,
         settings: sr.data as QuoteSettings,
         photos: Object.fromEntries(((ph.data as { sku: string; image: string }[]) ?? []).map((p) => [p.sku, p.image])),
+        typedPriceSkus: ((tp.data as { sku: string }[]) ?? []).map((p) => p.sku),
         preparer: (pr.data as Profile) ?? null,
         taxRate: Number((ss.data as { tax_rate: number } | null)?.tax_rate ?? 0.055),
       })
@@ -182,7 +184,7 @@ export function QuoteSheet() {
                         {l.details && <div className="d">{l.details}</div>}
                       </td>
                       <td className="q">{l.kind === 'labor' ? `${l.qty} hr × ${money(l.unit_price)}` : l.unit_price === 0 ? l.qty : `${l.qty} × ${money(l.unit_price)}`}</td>
-                      <td className="num">{l.unit_price === 0 ? 'Included' : money(amt(l))}</td>
+                      <td className="num">{l.unit_price !== 0 ? money(amt(l)) : l.sku && d.typedPriceSkus.includes(l.sku) ? 'Price to be set' : 'Included'}</td>
                     </tr>
                   ))}
                 </Fragment>
