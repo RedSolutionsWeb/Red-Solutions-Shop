@@ -217,8 +217,8 @@ export function QuoteSheet() {
                         {l.details && <div className="d">{l.details}</div>}
                         {l.kind === 'part' && l.sku && <div className="d">Part {l.sku}</div>}
                       </td>
-                      <td className="q">{l.kind === 'labor' ? `${l.qty} hr × ${money(l.unit_price)}` : `${l.qty} × ${money(l.unit_price)}`}</td>
-                      <td className="num"><b>{money(amt(l))}</b></td>
+                      <td className="q">{l.kind === 'labor' ? `${l.qty} hr × ${money(l.unit_price)}` : l.unit_price === 0 ? l.qty : `${l.qty} × ${money(l.unit_price)}`}</td>
+                      <td className="num"><b>{l.unit_price === 0 ? 'Included' : money(amt(l))}</b></td>
                     </tr>
                   ))}
                 </tbody>

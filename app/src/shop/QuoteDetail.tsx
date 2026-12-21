@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { useToast } from '../ui/Toast'
-import type { Customer, PartView, Profile, Quote, QuoteLine } from '../lib/types'
+import type { BundlePricing, Customer, PartView, Profile, Quote, QuoteLine } from '../lib/types'
 import { money } from '../lib/money'
 import { searchParts } from '../lib/partSearch'
 import { Button } from '../ui/Button'
@@ -45,6 +45,7 @@ export function QuoteDetail() {
   const [lines, setLines] = useState<QuoteLine[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [parts, setParts] = useState<PartView[]>([])
+  const [bundles, setBundles] = useState<BundlePricing[]>([])
   const [photos, setPhotos] = useState<Record<string, string>>({})
   const [accounts, setAccounts] = useState<IncomeAccount[]>([])
   const [people, setPeople] = useState<Profile[]>([])
@@ -58,6 +59,8 @@ export function QuoteDetail() {
   const [section, setSection] = useState('')
   const [skuText, setSkuText] = useState('')
   const [qtyText, setQtyText] = useState('1')
+  const [kitPick, setKitPick] = useState('')
+  const [kitQty, setKitQty] = useState('1')
   const [laborDesc, setLaborDesc] = useState('')
   const [laborHrs, setLaborHrs] = useState('')
   const [otherDesc, setOtherDesc] = useState('')
@@ -65,7 +68,7 @@ export function QuoteDetail() {
   const [otherAcct, setOtherAcct] = useState('')
 
   async function load() {
-    const [qr, lr, cr, pr, ph, ac, pe, ss] = await Promise.all([
+    const [qr, lr, cr, pr, ph, ac, pe, ss, bu] = await Promise.all([
       supabase.from('quotes').select('*').eq('id', id).maybeSingle(),
       supabase.from('quote_lines').select('*').eq('quote_id', id).order('sort').order('id'),
       supabase.from('customers').select('*').order('name'),
@@ -74,6 +77,7 @@ export function QuoteDetail() {
       supabase.from('income_accounts').select('*').order('code'),
       supabase.from('profiles').select('*').order('name'),
       supabase.from('shop_settings').select('tax_rate').maybeSingle(),
+      supabase.from('bundle_pricing').select('*').order('name'),
     ])
     setQ(qr.data as Quote)
     setLines((lr.data as QuoteLine[]) ?? [])
@@ -82,6 +86,7 @@ export function QuoteDetail() {
     setPhotos(Object.fromEntries(((ph.data as { sku: string }[]) ?? []).map((p) => [p.sku, '1'])))
     setAccounts((ac.data as IncomeAccount[]) ?? [])
     setPeople(((pe.data as Profile[]) ?? []).filter((p) => p.role === 'owner' || p.role === 'sales'))
+    setBundles((bu.data as BundlePricing[]) ?? [])
     if (ss.data) setTaxRate(Number((ss.data as { tax_rate: number }).tax_rate))
   }
   useEffect(() => {
@@ -134,6 +139,26 @@ export function QuoteDetail() {
     await addLine({ kind: 'part', sku: part.sku, description: part.name, qty: Math.max(1, Number(qtyText) || 1), unit_price: Number(price ?? part.price) })
     setSkuText('')
     setQtyText('1')
+  }
+  // Kits go on as their individual parts, so stock, voids and the books treat them like any other part.
+  // Catalog price, not quote_part_price: a cost-markup customer would be charged for the $0 "included" items.
+  async function addKit() {
+    setError('')
+    const kit = bundles.find((b) => b.bundle_id === Number(kitPick))
+    if (!q || !kit) return setError('Pick a kit from the list.')
+    const count = Math.max(1, Math.floor(Number(kitQty)) || 1)
+    const start = lines.reduce((m, l) => Math.max(m, l.sort), 0) + 1
+    const rows = [...kit.components]
+      .sort((a, b) => b.price - a.price || a.name.localeCompare(b.name))
+      .map((c, i) => ({
+        quote_id: q.id, sort: start + i, section: section.trim() || kit.name, kind: 'part',
+        sku: c.sku, description: c.name, qty: c.qty * count, unit_price: c.price,
+      }))
+    const { error } = await supabase.from('quote_lines').insert(rows)
+    if (error) return setError(error.message)
+    setKitPick('')
+    setKitQty('1')
+    load()
   }
   async function addLabor() {
     const { data: rate } = await supabase.rpc('quote_labor_rate', { p_customer_id: q?.customer_id ?? null })
@@ -374,6 +399,18 @@ export function QuoteDetail() {
             <Field label="Qty"><Input value={qtyText} onChange={(e) => setQtyText(e.target.value)} /></Field>
             <Button onClick={addPart}>Add part</Button>
           </div>
+          {bundles.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px auto', gap: 8, alignItems: 'end', marginTop: 8 }}>
+              <Field label="Kit — added as its individual items">
+                <Select value={kitPick} onChange={(e) => setKitPick(e.target.value)}>
+                  <option value="">Pick a kit…</option>
+                  {bundles.map((b) => <option key={b.bundle_id} value={b.bundle_id}>{b.name} — {money(b.retail_total)}</option>)}
+                </Select>
+              </Field>
+              <Field label="Qty"><Input value={kitQty} onChange={(e) => setKitQty(e.target.value)} /></Field>
+              <Button onClick={addKit}>Add kit</Button>
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px auto', gap: 8, alignItems: 'end', marginTop: 8 }}>
             <Field label="Labor"><Input value={laborDesc} placeholder="e.g. Replace front arm, test flight" onChange={(e) => setLaborDesc(e.target.value)} /></Field>
             <Field label="Hours"><Input value={laborHrs} onChange={(e) => setLaborHrs(e.target.value)} /></Field>
