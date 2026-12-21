@@ -76,6 +76,15 @@ export interface Customer {
   parts_markup_pct: number | null
   labor_rate: number | null
   tax_exempt: boolean
+  company: string | null
+  address: string | null
+  city: string | null
+  state: string | null
+  zip: string | null
+  ship_address: string | null
+  ship_city: string | null
+  ship_state: string | null
+  ship_zip: string | null
   created_at: string
 }
 
@@ -213,6 +222,10 @@ export interface Dealer {
   discount_pct: number
   terms: string
   balance: number
+  address: string | null
+  city: string | null
+  state: string | null
+  zip: string | null
   created_at: string
 }
 

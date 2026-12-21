@@ -11,6 +11,8 @@ import { Dialog } from '../ui/Dialog'
 import { Tag } from '../ui/Tag'
 import { downloadCsv, invoiceToQboRows, toCsv } from '../lib/qbo'
 import { Logo } from '../ui/Logo'
+import { billToLines, shipToLines } from '../lib/address'
+import { CustomerDialog } from './CustomerDialog'
 
 export function InvoiceDetail() {
   const { id } = useParams<{ id: string }>()
@@ -29,6 +31,7 @@ export function InvoiceDetail() {
   const [sendOpen, setSendOpen] = useState(false)
   const [qboProof, setQboProof] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [editCustomer, setEditCustomer] = useState(false)
   const [deleteError, setDeleteError] = useState('')
 
   async function load() {
@@ -132,6 +135,10 @@ export function InvoiceDetail() {
 
   if (!invoice) return null
 
+  const party = customer ?? dealer
+  const billTo = party ? billToLines(party) : []
+  const shipTo = customer ? shipToLines(customer) : []
+
   const taxLabel = order ? 'resale — exempt' : invoice.tax_exempt ? 'exempt' : `${(invoice.tax_rate * 100).toFixed(1)}%`
   const statusTag =
     invoice.qbo_status === 'sent' ? (
@@ -162,10 +169,25 @@ export function InvoiceDetail() {
               <br />
               48303 115th Ave, Leigh NE 68643
             </p>
-            <div className="kicker">Bill to</div>
-            <div>{customer?.name ?? dealer?.name}</div>
-            <div className="muted" style={{ fontSize: 12 }}>
-              {customer?.email}
+            <div style={{ display: 'flex', gap: 40 }}>
+              <div>
+                <div className="kicker">Bill to</div>
+                {billTo.map((l) => <div key={l}>{l}</div>)}
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {[party?.phone, party?.email].filter(Boolean).join(' · ')}
+                </div>
+                {isStaff && customer && (
+                  <button className="btn btn-ghost no-print" style={{ padding: 0, fontSize: 12 }} onClick={() => setEditCustomer(true)}>
+                    {customer.address ? 'Edit' : '+ Add address'}
+                  </button>
+                )}
+              </div>
+              {shipTo.length > 0 && (
+                <div>
+                  <div className="kicker">Ship to</div>
+                  {shipTo.map((l) => <div key={l}>{l}</div>)}
+                </div>
+              )}
             </div>
           </div>
           <div style={{ textAlign: 'right' }}>
@@ -288,6 +310,17 @@ export function InvoiceDetail() {
           import.
         </p>
       </div>
+
+      {editCustomer && customer && (
+        <CustomerDialog
+          customer={customer}
+          onClose={() => setEditCustomer(false)}
+          onSaved={(c) => {
+            setCustomer(c)
+            setEditCustomer(false)
+          }}
+        />
+      )}
 
       {sendOpen && (
         <Dialog
