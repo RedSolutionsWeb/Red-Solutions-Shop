@@ -9,7 +9,7 @@ import { Button } from '../ui/Button'
 import { Input, Select } from '../ui/Field'
 import { Dialog } from '../ui/Dialog'
 import { Tag } from '../ui/Tag'
-import { downloadCsv, invoiceToQboRows, toCsv } from '../lib/qbo'
+import { downloadCsv, invoiceToQboRows, linesWithoutQboItem, toCsv } from '../lib/qbo'
 import { Logo } from '../ui/Logo'
 import { billToLines, shipToLines } from '../lib/address'
 import { CustomerDialog } from './CustomerDialog'
@@ -27,7 +27,8 @@ export function InvoiceDetail() {
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [dealer, setDealer] = useState<Dealer | null>(null)
   const [profiles, setProfiles] = useState<Profile[]>([])
-  const [qboItemNames, setQboItemNames] = useState<Record<string, string>>({})
+  // null until loaded, so the no-match warning doesn't flash
+  const [qboItemNames, setQboItemNames] = useState<Record<string, string> | null>(null)
   const [sendOpen, setSendOpen] = useState(false)
   const [qboProof, setQboProof] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -46,13 +47,13 @@ export function InvoiceDetail() {
 
     const skus = [...new Set(invoiceLines.map((l) => l.sku).filter((s): s is string => !!s))]
     if (skus.length) {
-      const { data: parts } = await supabase.from('parts').select('sku, qbo_item_name').in('sku', skus)
+      const { data: parts, error } = await supabase.from('parts').select('sku, qbo_item_name').in('sku', skus)
       const names: Record<string, string> = {}
       for (const p of parts ?? []) {
         if (p.qbo_item_name) names[p.sku] = p.qbo_item_name.split(':').pop()!.trim()
       }
-      setQboItemNames(names)
-    }
+      if (!error) setQboItemNames(names)
+    } else setQboItemNames({})
 
     if (inv?.ticket_id) {
       const { data: t } = await supabase.from('tickets').select('*').eq('id', inv.ticket_id).single()
@@ -96,7 +97,7 @@ export function InvoiceDetail() {
       order,
       dealer,
       rep: profiles.find((p) => p.id === invoice?.rep) ?? null,
-      qboItemNames,
+      qboItemNames: qboItemNames ?? {},
     }
   }
 
@@ -135,6 +136,9 @@ export function InvoiceDetail() {
 
   if (!invoice) return null
 
+  const unmatched =
+    invoice.qbo_status !== 'sent' && qboItemNames ? linesWithoutQboItem(lines, qboItemNames) : []
+
   const party = customer ?? dealer
   const billTo = party ? billToLines(party) : []
   const shipTo = customer ? shipToLines(customer) : []
@@ -159,6 +163,24 @@ export function InvoiceDetail() {
           Print
         </Button>
       </div>
+
+      {unmatched.length > 0 && (
+        <div
+          className="no-print"
+          role="alert"
+          style={{ maxWidth: 800, margin: '16px auto 0', padding: '12px 16px', border: '2px solid var(--color-accent)', fontSize: 13 }}
+        >
+          <strong>No matching QuickBooks item.</strong> Tell Jackson before this invoice syncs:
+          <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
+            {unmatched.map((l) => (
+              <li key={l.id}>
+                {l.description}
+                {l.sku ? ` (${l.sku})` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="card elev-md" style={{ maxWidth: 800, margin: '16px auto', padding: 32 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>

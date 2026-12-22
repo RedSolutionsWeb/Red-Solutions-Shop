@@ -57,6 +57,14 @@ const QBO_HEADER = [
   'Taxable',
 ]
 
+// Typed-in lines have no part behind them; they all go to this QuickBooks item (id 903).
+const QBO_MISC_ITEM = 'Miscellaneous Shop Parts'
+
+/** Lines that would reach QuickBooks without a matching product there. */
+export function linesWithoutQboItem(lines: InvoiceLine[], qboItemNames: Record<string, string>): InvoiceLine[] {
+  return lines.filter((l) => l.kind !== 'labor' && l.kind !== 'other' && !(l.sku && qboItemNames[l.sku]))
+}
+
 export function invoiceToQboRows(ctx: QboContext): string[][] {
   const customerName = ctx.customer?.name ?? ctx.dealer?.name ?? ''
   const memo = invoiceMemo(ctx)
@@ -71,7 +79,8 @@ export function invoiceToQboRows(ctx: QboContext): string[][] {
     // "Service Labor" is the shop's real QuickBooks labor item name —
     // a plain "Labor" doesn't match anything in QBO's catalog and would
     // import as a brand-new duplicate item.
-    const item = line.kind === 'labor' ? 'Service Labor' : qboName ?? line.description
+    const item =
+      line.kind === 'labor' ? 'Service Labor' : line.kind === 'other' ? QBO_MISC_ITEM : qboName ?? line.description
     return [
       ctx.invoice.id,
       customerName,
