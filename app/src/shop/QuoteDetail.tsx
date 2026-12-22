@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
 import { useToast } from '../ui/Toast'
-import type { BundlePricing, Customer, PartView, Profile, Quote, QuoteLine } from '../lib/types'
+import type { BundlePricing, Customer, PartView, Profile, Quote, QuoteLine, TrailerModel } from '../lib/types'
 import { money } from '../lib/money'
 import { searchParts } from '../lib/partSearch'
 import { Button } from '../ui/Button'
@@ -46,6 +46,7 @@ export function QuoteDetail() {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [parts, setParts] = useState<PartView[]>([])
   const [bundles, setBundles] = useState<BundlePricing[]>([])
+  const [trailers, setTrailers] = useState<TrailerModel[]>([])
   const [typedPriceSkus, setTypedPriceSkus] = useState<string[]>([])
   const [photos, setPhotos] = useState<Record<string, string>>({})
   const [accounts, setAccounts] = useState<IncomeAccount[]>([])
@@ -69,7 +70,7 @@ export function QuoteDetail() {
   const [otherAcct, setOtherAcct] = useState('')
 
   async function load() {
-    const [qr, lr, cr, pr, ph, ac, pe, ss, bu, tp] = await Promise.all([
+    const [qr, lr, cr, pr, ph, ac, pe, ss, bu, tp, tm] = await Promise.all([
       supabase.from('quotes').select('*').eq('id', id).maybeSingle(),
       supabase.from('quote_lines').select('*').eq('quote_id', id).order('sort').order('id'),
       supabase.from('customers').select('*').order('name'),
@@ -80,6 +81,7 @@ export function QuoteDetail() {
       supabase.from('shop_settings').select('tax_rate').maybeSingle(),
       supabase.from('bundle_pricing').select('*').order('name'),
       supabase.from('parts').select('sku').eq('price_per_sale', true),
+      supabase.from('trailer_models_view').select('*'),
     ])
     setQ(qr.data as Quote)
     setLines((lr.data as QuoteLine[]) ?? [])
@@ -89,6 +91,7 @@ export function QuoteDetail() {
     setAccounts((ac.data as IncomeAccount[]) ?? [])
     setPeople(((pe.data as Profile[]) ?? []).filter((p) => p.role === 'owner' || p.role === 'sales'))
     setBundles((bu.data as BundlePricing[]) ?? [])
+    setTrailers((tm.data as TrailerModel[]) ?? [])
     setTypedPriceSkus(((tp.data as { sku: string }[]) ?? []).map((p) => p.sku))
     if (ss.data) setTaxRate(Number((ss.data as { tax_rate: number }).tax_rate))
   }
@@ -103,7 +106,7 @@ export function QuoteDetail() {
   const subtotal = lines.reduce((s, l) => s + Math.round(l.qty * l.unit_price * 100) / 100, 0)
   const tax = exempt ? 0 : Math.round(subtotal * taxRate * 100) / 100
   const cost = lines.reduce((s, l) => s + (l.kind === 'part' ? l.qty * Number(parts.find((p) => p.sku === l.sku)?.cost ?? 0) : 0), 0)
-  const needsPrice = (l: QuoteLine) => l.unit_price === 0 && !!l.sku && typedPriceSkus.includes(l.sku)
+  const needsPrice = (l: QuoteLine) => l.unit_price - l.electrical <= 0 && !!l.sku && typedPriceSkus.includes(l.sku)
   const sections = useMemo(() => [...new Set(lines.map((l) => l.section ?? ''))], [lines])
   const suggestions = useMemo(() => searchParts(parts, skuText), [parts, skuText])
 
@@ -134,13 +137,21 @@ export function QuoteDetail() {
     load()
   }
 
+  // One price for the customer: electrical goes into the trailer's price, and the description says so.
+  function setElectrical(l: QuoteLine, amount: number) {
+    const details = amount > 0
+      ? l.details?.replace(/Electrical not included\.?/i, 'Electrical included.') ?? null
+      : l.details?.replace(/Electrical included\.?/i, 'Electrical not included.') ?? null
+    patchLine(l, { electrical: amount, unit_price: Math.round((l.unit_price - l.electrical + amount) * 100) / 100, details })
+  }
+
   async function addPart() {
     setError('')
     const raw = skuText.split('—')[0].trim().toLowerCase()
     const part = parts.find((p) => p.sku.toLowerCase() === raw)
     if (!part) return setError('Pick a part from the list.')
     const { data: price } = await supabase.rpc('quote_part_price', { p_customer_id: q?.customer_id ?? null, p_sku: part.sku })
-    await addLine({ kind: 'part', sku: part.sku, description: part.name, qty: Math.max(1, Number(qtyText) || 1), unit_price: Number(price ?? part.price) })
+    await addLine({ kind: 'part', sku: part.sku, description: part.name, details: trailers.find((t) => t.sku === part.sku)?.description || null, qty: Math.max(1, Number(qtyText) || 1), unit_price: Number(price ?? part.price) })
     setSkuText('')
     setQtyText('1')
   }
@@ -361,6 +372,26 @@ export function QuoteDetail() {
                       <input className="input" disabled={locked} style={{ marginTop: 4, fontSize: 13 }} placeholder="What's included (optional)" value={l.details ?? ''} onChange={(e) => setLines(lines.map((x) => (x.id === l.id ? { ...x, details: e.target.value } : x)))} onBlur={(e) => patchLine(l, { details: e.target.value || null })} />
                       <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
                         {l.kind === 'part' ? `Part ${l.sku}` : l.kind === 'labor' ? 'Labor (hours × rate)' : `Typed-in item${l.income_account_id ? ' · ' + (accounts.find((a) => a.id === l.income_account_id)?.name ?? '') : ''}`}
+                        {!!l.sku && trailers.some((t) => t.sku === l.sku) && (
+                          <label>
+                            {' · Electrical in the price $'}
+                            <input
+                              key={l.electrical}
+                              className="input"
+                              disabled={locked}
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              style={{ display: 'inline-block', width: 100, padding: '1px 4px', fontSize: 12 }}
+                              defaultValue={l.electrical || ''}
+                              placeholder="none"
+                              onBlur={(e) => {
+                                const amount = Math.max(0, Number(e.target.value) || 0)
+                                if (amount !== l.electrical) setElectrical(l, amount)
+                              }}
+                            />
+                          </label>
+                        )}
                         {!locked && (
                           <>
                             {' · '}

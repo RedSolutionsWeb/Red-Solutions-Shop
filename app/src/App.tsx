@@ -12,6 +12,7 @@ import { TicketDetail } from './shop/TicketDetail'
 import { Inventory } from './shop/Inventory'
 import { Bundles } from './shop/Bundles'
 import { Customers } from './shop/Customers'
+import { TrailerBuilds } from './shop/TrailerBuilds'
 import { DroneHistory } from './shop/DroneHistory'
 import { Feedback } from './shop/Feedback'
 import { ToDo } from './shop/ToDo'
@@ -55,6 +56,7 @@ function Gate() {
           <Route path="inventory" element={<Inventory />} />
           <Route path="bundles" element={<Bundles />} />
           <Route path="customers" element={<Customers />} />
+          <Route path="trailers" element={<TrailerBuilds />} />
           <Route path="drones" element={<DroneHistory />} />
           <Route path="feedback" element={<Feedback />} />
           <Route path="todo" element={<ToDo />} />

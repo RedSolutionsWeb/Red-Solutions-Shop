@@ -163,6 +163,36 @@ export interface BundlePricing {
   components: BundleComponent[]
 }
 
+export interface TrailerPart {
+  sku: string
+  name: string
+  qty: number
+}
+
+export interface TrailerModel {
+  id: number
+  sku: string
+  name: string
+  qty_on_hand: number
+  description: string
+  extra_cost: number | null // managers only
+  labor_cost: number | null // managers only
+  lines: TrailerPart[]
+}
+
+export interface TrailerBuild {
+  id: number
+  sku: string
+  name: string
+  vin: string | null
+  notes: string | null
+  built_at: string
+  undone_at: string | null
+  built_by_name: string | null
+  lines: TrailerPart[]
+  unit_cost: number | null // managers only
+}
+
 export interface Ticket {
   id: string
   customer_id: number | null
@@ -366,6 +396,7 @@ export interface QuoteLine {
   details: string | null
   qty: number
   unit_price: number
+  electrical: number // already inside unit_price
   income_account_id: number | null
   image: string | null
 }
