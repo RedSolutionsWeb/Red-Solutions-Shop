@@ -1,4 +1,5 @@
 import type { Customer, Dealer, Invoice, InvoiceLine, Order, Profile, Ticket } from './types'
+import { SERVICE_PRESETS } from './servicePresets'
 
 function csvCell(v: string | number): string {
   const s = String(v)
@@ -80,7 +81,11 @@ export function invoiceToQboRows(ctx: QboContext): string[][] {
     // a plain "Labor" doesn't match anything in QBO's catalog and would
     // import as a brand-new duplicate item.
     const item =
-      line.kind === 'labor' ? 'Service Labor' : line.kind === 'other' ? QBO_MISC_ITEM : qboName ?? line.description
+      line.kind === 'labor'
+        ? (SERVICE_PRESETS.find((p) => p.label === line.description)?.label ?? 'Service Labor')
+        : line.kind === 'other'
+          ? QBO_MISC_ITEM
+          : (qboName ?? line.description)
     return [
       ctx.invoice.id,
       customerName,

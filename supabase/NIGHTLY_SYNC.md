@@ -41,6 +41,9 @@ confident name match is found in QuickBooks:
   status. If a linked item can't be found in QuickBooks, skip that invoice
   too (don't partially sync it)
   and note which SKU/part needs a QuickBooks item.
+- Labor lines use "Service Labor" (id 609), except the flat-fee services,
+  matched on the exact description: "Offseason Service & Winterization"
+  (id 905) and "Offseason Service & Winterization (50% off deal)" (id 906).
 - Typed-in lines (`kind='other'`) use "Miscellaneous Shop Parts" (id 903);
   equipment rental uses "Equipment Rental" (id 904).
 - Also check `qbo_status='hold' and voided_at is null` every run.
