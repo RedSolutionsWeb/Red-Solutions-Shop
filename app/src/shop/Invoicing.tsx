@@ -98,6 +98,8 @@ export function Invoicing() {
       <Tag variant="neutral">Sent to QBO</Tag>
     ) : s === 'exported' ? (
       <Tag variant="accent">Exported</Tag>
+    ) : s === 'hold' ? (
+      <Tag variant="accent">On hold</Tag>
     ) : (
       <Tag variant="outline">Draft</Tag>
     )

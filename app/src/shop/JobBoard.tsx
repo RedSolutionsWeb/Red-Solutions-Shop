@@ -62,7 +62,7 @@ export function JobBoard() {
       setLowStockCount(low)
 
       const invoices = (invoicesRes.data as { qbo_status: string; total: number; date: string }[]) ?? []
-      setDraftInvoices(invoices.filter((i) => i.qbo_status === 'draft').length)
+      setDraftInvoices(invoices.filter((i) => i.qbo_status === 'draft' || i.qbo_status === 'hold').length)
       const now = new Date()
       const thisMonth = invoices.filter((i) => {
         const d = new Date(i.date)

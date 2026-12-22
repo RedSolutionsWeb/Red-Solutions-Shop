@@ -2,7 +2,8 @@ export type Role = 'owner' | 'tech' | 'sales'
 export type Warranty = 'none' | 'warranty' | 'insurance'
 export type TicketStatus = 'intake' | 'diagnosis' | 'in_repair' | 'invoiced'
 export type OrderStatus = 'quote_requested' | 'submitted' | 'approved' | 'rejected' | 'invoiced'
-export type QboStatus = 'draft' | 'exported' | 'sent'
+// 'hold': a part on it has no QuickBooks item yet, so it can't go there (set by the database)
+export type QboStatus = 'draft' | 'hold' | 'exported' | 'sent'
 
 export const STAGES: { key: TicketStatus; label: string }[] = [
   { key: 'intake', label: 'Intake' },

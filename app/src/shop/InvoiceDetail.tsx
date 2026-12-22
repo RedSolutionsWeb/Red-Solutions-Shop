@@ -139,6 +139,8 @@ export function InvoiceDetail() {
   const unmatched =
     invoice.qbo_status !== 'sent' && qboItemNames ? linesWithoutQboItem(lines, qboItemNames) : []
 
+  const onHold = invoice.qbo_status === 'hold'
+
   const party = customer ?? dealer
   const billTo = party ? billToLines(party) : []
   const shipTo = customer ? shipToLines(customer) : []
@@ -149,6 +151,8 @@ export function InvoiceDetail() {
       <Tag variant="neutral">Sent to QBO</Tag>
     ) : invoice.qbo_status === 'exported' ? (
       <Tag variant="accent">Exported</Tag>
+    ) : onHold ? (
+      <Tag variant="accent">On hold</Tag>
     ) : (
       <Tag variant="outline">Draft</Tag>
     )
@@ -170,7 +174,8 @@ export function InvoiceDetail() {
           role="alert"
           style={{ maxWidth: 800, margin: '16px auto 0', padding: '12px 16px', border: '2px solid var(--color-accent)', fontSize: 13 }}
         >
-          <strong>No matching QuickBooks item.</strong> Tell Jackson before this invoice syncs:
+          <strong>On hold: no matching QuickBooks item.</strong> This invoice won't go to QuickBooks until Jackson gets
+          these parts matched:
           <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
             {unmatched.map((l) => (
               <li key={l.id}>
@@ -303,11 +308,11 @@ export function InvoiceDetail() {
               View in QuickBooks
             </Button>
           ) : (
-            <Button variant="primary" onClick={() => setSendOpen(true)}>
+            <Button variant="primary" onClick={() => setSendOpen(true)} disabled={onHold}>
               Send to QuickBooks Online
             </Button>
           )}
-          <Button variant="secondary" onClick={downloadInvoiceCsv}>
+          <Button variant="secondary" onClick={downloadInvoiceCsv} disabled={onHold}>
             Download QuickBooks CSV
           </Button>
           {(ticket || order) && (

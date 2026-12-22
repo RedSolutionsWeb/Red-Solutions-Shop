@@ -35,8 +35,15 @@ confident name match is found in QuickBooks:
   QuickBooks items is a guarded, explicit-approval action — fine when
   Jackson is in the room and says "yes, make it," never appropriate to
   do unattended overnight on a guess.
-- Leave that invoice as `qbo_status='draft'` (don't partially sync it)
+- Since 0089 the database puts such an invoice on `qbo_status='hold'`, so
+  the query above skips it, and flips it back to `draft` once every part
+  on it has a `qbo_item_name`. Never sync a `hold` invoice or force its
+  status. If a linked item can't be found in QuickBooks, skip that invoice
+  too (don't partially sync it)
   and note which SKU/part needs a QuickBooks item.
+- Typed-in lines (`kind='other'`) use "Miscellaneous Shop Parts" (id 903);
+  equipment rental uses "Equipment Rental" (id 904).
+- Also check `qbo_status='hold' and voided_at is null` every run.
 - At the end of the run, report back: what synced normally, AND what's
   stuck waiting on a missing QuickBooks item (with the part name/SKU for
   each) -- not silence. Only stay fully silent if there was truly
