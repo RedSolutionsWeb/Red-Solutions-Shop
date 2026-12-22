@@ -62,6 +62,9 @@ const NAV: NavItem[] = [
   { key: 'feedback', label: 'Report a problem', path: '/feedback', count: (c) => (c.openFeedback > 0 ? c.openFeedback : undefined) },
 ]
 
+// The books are a separate site with their own sign-in; only the owner gets the link.
+const BOOKS_URL = 'https://red-solutions-books.vercel.app'
+
 const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', sales: 'Sales', tech: 'Tech' }
 
 export function Shell() {
@@ -237,6 +240,11 @@ function ShellInner({ role, name, userId }: { role: Role; name: string; userId: 
           <Button variant="ghost" onClick={() => signOut()}>
             Sign out
           </Button>
+          {isOwner && (
+            <a className="btn btn-secondary" href={BOOKS_URL} target="_blank" rel="noopener noreferrer">
+              Books
+            </a>
+          )}
           <Button variant="secondary" onClick={() => navigate('/inventory')}>
             Inventory
           </Button>
