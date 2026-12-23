@@ -58,6 +58,13 @@ const NAV: NavItem[] = [
     count: (c) => (c.openPOs > 0 ? c.openPOs : undefined),
   },
   { key: 'reports', label: 'Reports', path: '/reports', managerOnly: true },
+  {
+    key: 'price-check',
+    label: 'Raptor prices',
+    path: '/price-check',
+    ownerOnly: true,
+    count: (c) => (c.priceDiffs > 0 ? c.priceDiffs : undefined),
+  },
   { key: 'users', label: 'Users', path: '/users', ownerOnly: true },
   { key: 'feedback', label: 'Report a problem', path: '/feedback', count: (c) => (c.openFeedback > 0 ? c.openFeedback : undefined) },
 ]
@@ -80,7 +87,7 @@ function ShellInner({ role, name, userId }: { role: Role; name: string; userId: 
   const navigate = useNavigate()
   const location = useLocation()
   const { key } = useReload()
-  const counts = useNavCounts(key, isManager)
+  const counts = useNavCounts(key, isManager, isOwner)
 
   // Remember the last page visited (other than this feedback form itself)
   // so "Report a problem" can tell what page the issue actually happened

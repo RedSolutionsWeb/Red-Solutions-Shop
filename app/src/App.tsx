@@ -25,6 +25,7 @@ import { DealerOrders } from './shop/DealerOrders'
 import { DealerOrderDetail } from './shop/DealerOrderDetail'
 import { Reports } from './shop/Reports'
 import { Users } from './shop/Users'
+import { PriceCheck } from './shop/PriceCheck'
 import { RequireOwner } from './shop/RequireOwner'
 import { RequireManager } from './shop/RequireManager'
 import { DealerPortalApp } from './dealer-portal/DealerPortalApp'
@@ -96,6 +97,14 @@ function Gate() {
               <RequireManager>
                 <Reports />
               </RequireManager>
+            }
+          />
+          <Route
+            path="price-check"
+            element={
+              <RequireOwner>
+                <PriceCheck />
+              </RequireOwner>
             }
           />
           <Route

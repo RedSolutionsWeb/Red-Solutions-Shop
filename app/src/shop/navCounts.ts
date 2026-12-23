@@ -11,6 +11,7 @@ export interface NavCounts {
   invoices: number
   openFeedback: number
   openPOs: number
+  priceDiffs: number
 }
 
 const empty: NavCounts = {
@@ -23,11 +24,12 @@ const empty: NavCounts = {
   invoices: 0,
   openFeedback: 0,
   openPOs: 0,
+  priceDiffs: 0,
 }
 
 // Not live-subscribed — refetched by bumping `reloadKey` after a mutation
 // that would change a count (checking in a ticket, invoicing, etc).
-export function useNavCounts(reloadKey: number, isManager: boolean) {
+export function useNavCounts(reloadKey: number, isManager: boolean, isOwner: boolean) {
   const [counts, setCounts] = useState<NavCounts>(empty)
 
   useEffect(() => {
@@ -55,6 +57,11 @@ export function useNavCounts(reloadKey: number, isManager: boolean) {
         pendingOrders = ordersRes.count ?? 0
         dealers = dealersRes.count ?? 0
       }
+      let priceDiffs = 0
+      if (isOwner) {
+        const { count } = await supabase.from('raptor_price_diffs').select('sku', { count: 'exact', head: true })
+        priceDiffs = count ?? 0
+      }
       if (!cancelled) {
         setCounts({
           openTickets: tickets.count ?? 0,
@@ -66,6 +73,7 @@ export function useNavCounts(reloadKey: number, isManager: boolean) {
           dealers,
           openFeedback: feedback.count ?? 0,
           openPOs: purchaseOrders.count ?? 0,
+          priceDiffs,
         })
       }
     }
@@ -74,7 +82,7 @@ export function useNavCounts(reloadKey: number, isManager: boolean) {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reloadKey, isManager])
+  }, [reloadKey, isManager, isOwner])
 
   return counts
 }
