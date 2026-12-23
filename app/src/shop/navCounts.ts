@@ -11,6 +11,7 @@ export interface NavCounts {
   invoices: number
   openFeedback: number
   openPOs: number
+  openRequests: number
   priceDiffs: number
 }
 
@@ -24,6 +25,7 @@ const empty: NavCounts = {
   invoices: 0,
   openFeedback: 0,
   openPOs: 0,
+  openRequests: 0,
   priceDiffs: 0,
 }
 
@@ -35,7 +37,7 @@ export function useNavCounts(reloadKey: number, isManager: boolean, isOwner: boo
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const [tickets, parts, bundles, customers, invoices, feedback, purchaseOrders] = await Promise.all([
+      const [tickets, parts, bundles, customers, invoices, feedback, purchaseOrders, requests] = await Promise.all([
         supabase.from('tickets').select('id', { count: 'exact', head: true }).neq('status', 'invoiced').is('deleted_at', null),
         supabase.from('parts_view').select('sku', { count: 'exact', head: true }),
         supabase.from('bundles').select('id', { count: 'exact', head: true }),
@@ -43,6 +45,7 @@ export function useNavCounts(reloadKey: number, isManager: boolean, isOwner: boo
         supabase.from('invoices').select('id', { count: 'exact', head: true }).is('voided_at', null),
         supabase.from('feedback').select('id', { count: 'exact', head: true }).eq('status', 'open'),
         supabase.from('purchase_orders').select('id', { count: 'exact', head: true }).in('status', ['ordered', 'partial']),
+        supabase.from('purchase_requests').select('id', { count: 'exact', head: true }).eq('status', 'open'),
       ])
       let pendingOrders = 0
       let dealers = 0
@@ -73,6 +76,7 @@ export function useNavCounts(reloadKey: number, isManager: boolean, isOwner: boo
           dealers,
           openFeedback: feedback.count ?? 0,
           openPOs: purchaseOrders.count ?? 0,
+          openRequests: requests.count ?? 0,
           priceDiffs,
         })
       }

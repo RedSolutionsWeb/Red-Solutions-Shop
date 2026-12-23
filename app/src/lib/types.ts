@@ -341,7 +341,19 @@ export interface PurchaseOrderLine {
   qty_received: number
   qty_closed: number
   closed_reason: string | null
-  cost: number
+  cost: number | null // null for techs
+}
+
+/** Parts someone in the shop asked for, before the owner or sales places the order. No costs. */
+export interface PurchaseRequest {
+  id: number
+  vendor_id: number | null
+  notes: string | null
+  lines: { sku: string; name: string; qty: number }[]
+  status: 'open' | 'placed' | 'closed'
+  created_by: string
+  created_at: string
+  po_id: number | null
 }
 
 export type ReceivingIssueKind = 'short' | 'damaged' | 'wrong_part' | 'extra' | 'other'

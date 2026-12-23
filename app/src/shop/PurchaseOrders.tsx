@@ -1,22 +1,35 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../auth/AuthContext'
+import { money } from '../lib/money'
 import { useReload } from './ReloadContext'
 import { useToast } from '../ui/Toast'
 import type {
   PoReceipt,
   PoReceivingIssue,
   PurchaseOrder,
+  PurchaseOrderCharge,
+  PurchaseOrderChargeKind,
   PurchaseOrderLine,
   PurchaseOrderStatus,
+  PurchaseRequest,
   ReceivingIssueKind,
   ReceivingTodo,
 } from '../lib/types'
 import { Button } from '../ui/Button'
 import { Tag } from '../ui/Tag'
 
-// Purchase orders are made, priced and paid in the Books (Purchase orders). The shop
-// only sees what's coming and checks it in when it arrives — no prices here.
+// The owner and sales make and price purchase orders here; techs send a request and
+// check in what arrives, and never see costs (the database hides them too). Vendor
+// bills, deposits and payments stay in the Books.
+
+const chargeLabel: Record<PurchaseOrderChargeKind, string> = { freight: 'Freight', duty: 'Tariff / duty', customs: 'Customs / broker', other: 'Other' }
+
+function useCanPlace() {
+  const { identity } = useAuth()
+  return identity?.kind === 'staff' && (identity.profile.role === 'owner' || identity.profile.role === 'sales')
+}
 
 function statusTag(s: PurchaseOrderStatus) {
   if (s === 'ordered') return <Tag variant="outline">On order</Tag>
@@ -43,6 +56,7 @@ const todoLabel: Record<ReceivingTodo['kind'], string> = { late: 'Late', probabl
 
 export function PurchaseOrders() {
   const navigate = useNavigate()
+  const canPlace = useCanPlace()
   const [orders, setOrders] = useState<PurchaseOrder[]>([])
   const [lines, setLines] = useState<PurchaseOrderLine[]>([])
   const [todo, setTodo] = useState<ReceivingTodo[]>([])
@@ -50,7 +64,7 @@ export function PurchaseOrders() {
 
   useEffect(() => {
     supabase.from('purchase_orders').select('*').order('created_at', { ascending: false }).then(({ data }) => setOrders((data as PurchaseOrder[]) ?? []))
-    supabase.from('purchase_order_lines').select('*').then(({ data }) => setLines((data as PurchaseOrderLine[]) ?? []))
+    supabase.from('po_lines_view').select('*').then(({ data }) => setLines((data as PurchaseOrderLine[]) ?? []))
     supabase.from('receiving_todo').select('*').then(({ data }) => setTodo((data as ReceivingTodo[]) ?? []))
   }, [])
 
@@ -64,11 +78,18 @@ export function PurchaseOrders() {
 
   return (
     <div>
-      <h2 style={{ margin: 0 }}>Incoming orders</h2>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 style={{ margin: 0 }}>Purchase orders</h2>
+        <Button variant="primary" onClick={() => navigate('/purchase-orders/new')}>
+          {canPlace ? 'New purchase order' : 'Request parts'}
+        </Button>
+      </div>
       <p className="muted" style={{ marginTop: 4 }}>
         When a shipment shows up, open its order and check in what's in the box — inventory updates right then. If something's
-        wrong, use <b>Report a problem</b> so the office can take it up with the vendor. Orders are placed in the Books.
+        wrong, use <b>Report a problem</b> so the office can take it up with the vendor.
       </p>
+
+      <Requests canPlace={canPlace} />
 
       {todo.length > 0 && (
         <div className="card" style={{ marginTop: 12, padding: 14, borderLeft: '4px solid var(--color-accent)' }}>
@@ -136,11 +157,173 @@ export function PurchaseOrders() {
   )
 }
 
+/** Parts people asked for that haven't been ordered yet. */
+function Requests({ canPlace }: { canPlace: boolean }) {
+  const navigate = useNavigate()
+  const toast = useToast()
+  const { bump } = useReload()
+  const { identity } = useAuth()
+  const myId = identity?.kind === 'staff' ? identity.profile.id : null
+  const [rows, setRows] = useState<PurchaseRequest[]>([])
+  const [names, setNames] = useState<Record<string, string>>({})
+  const [vendors, setVendors] = useState<Record<number, string>>({})
+  const [closing, setClosing] = useState<number | null>(null)
+
+  async function load() {
+    const [r, p, v] = await Promise.all([
+      supabase.from('purchase_requests').select('*').eq('status', 'open').order('id'),
+      supabase.from('profiles').select('id, name'),
+      supabase.from('vendor_names').select('id, name'),
+    ])
+    setRows((r.data as PurchaseRequest[]) ?? [])
+    setNames(Object.fromEntries(((p.data as { id: string; name: string }[]) ?? []).map((x) => [x.id, x.name])))
+    setVendors(Object.fromEntries(((v.data as { id: number; name: string }[]) ?? []).map((x) => [x.id, x.name])))
+  }
+  useEffect(() => {
+    load()
+  }, [])
+
+  async function close(id: number) {
+    if (closing !== id) return setClosing(id)
+    setClosing(null)
+    const { error } = await supabase.rpc('close_purchase_request', { p_id: id })
+    toast(error ? error.message : 'Request removed')
+    bump()
+    load()
+  }
+
+  if (!rows.length) return null
+  return (
+    <div className="card" style={{ marginTop: 12, padding: 14 }}>
+      <b>Requested, not ordered yet ({rows.length})</b>
+      <table className="table" style={{ marginTop: 8 }}>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td style={{ width: 150, fontSize: 13 }}>
+                {names[r.created_by] ?? ''}
+                <div className="muted">{new Date(r.created_at).toLocaleDateString()}</div>
+              </td>
+              <td style={{ fontSize: 13 }}>
+                {r.lines.map((l) => (
+                  <div key={l.sku}>
+                    {l.qty} × {l.sku} {l.name}
+                  </div>
+                ))}
+                {r.notes && <div className="muted">{r.notes}</div>}
+              </td>
+              <td style={{ fontSize: 13 }}>{r.vendor_id ? vendors[r.vendor_id] ?? '' : <span className="muted">No vendor picked</span>}</td>
+              <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                {canPlace && (
+                  <Button variant="primary" onClick={() => navigate(`/purchase-orders/new?request=${r.id}`)}>
+                    Price and place
+                  </Button>
+                )}{' '}
+                {(canPlace || r.created_by === myId) && (
+                  <button className="btn btn-ghost" onClick={() => close(r.id)}>
+                    {closing === r.id ? 'Yes, remove it' : 'Remove'}
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Estimated freight, tariffs and customs, spread into the parts' cost as they're checked in. Owner and sales only. */
+function Freight({ poId, open }: { poId: number; open: boolean }) {
+  const toast = useToast()
+  const [rows, setRows] = useState<PurchaseOrderCharge[]>([])
+  const [kind, setKind] = useState<PurchaseOrderChargeKind>('freight')
+  const [note, setNote] = useState('')
+  const [amount, setAmount] = useState('')
+
+  async function load() {
+    const { data } = await supabase.from('purchase_order_charges').select('*').eq('po_id', poId).order('id')
+    setRows((data as PurchaseOrderCharge[]) ?? [])
+  }
+  useEffect(() => {
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [poId])
+
+  async function add() {
+    const { error } = await supabase
+      .schema('erp')
+      .rpc('add_po_charge', { p_po_id: poId, p_kind: kind, p_description: note, p_amount: Number(amount) || 0 })
+    if (error) return toast(error.message)
+    setNote('')
+    setAmount('')
+    load()
+  }
+  async function remove(id: number) {
+    const { error } = await supabase.schema('erp').rpc('remove_po_charge', { p_id: id })
+    if (error) toast(error.message)
+    load()
+  }
+
+  if (!open && !rows.length) return null
+  return (
+    <>
+      <h4 style={{ marginTop: 20 }}>Freight, tariffs and customs</h4>
+      {rows.length > 0 && (
+        <table className="table">
+          <tbody>
+            {rows.map((c) => (
+              <tr key={c.id}>
+                <td style={{ width: 150 }}>{chargeLabel[c.kind]}</td>
+                <td>{c.description}</td>
+                <td>{money(c.amount)}</td>
+                <td style={{ textAlign: 'right' }}>
+                  {c.billed ? (
+                    <Tag variant="neutral">Billed</Tag>
+                  ) : (
+                    open && (
+                      <button className="btn btn-ghost" onClick={() => remove(c.id)}>
+                        Remove
+                      </button>
+                    )
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {open && (
+        <div style={{ display: 'grid', gridTemplateColumns: '170px 1fr 120px auto', gap: 8, marginTop: 8 }}>
+          <select className="input" aria-label="Kind of charge" value={kind} onChange={(e) => setKind(e.target.value as PurchaseOrderChargeKind)}>
+            {(Object.keys(chargeLabel) as PurchaseOrderChargeKind[]).map((k) => (
+              <option key={k} value={k}>
+                {chargeLabel[k]}
+              </option>
+            ))}
+          </select>
+          <input className="input" placeholder="Description (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <input className="input" type="number" min={0} step="0.01" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <Button onClick={add} disabled={!(Number(amount) > 0)}>
+            Add
+          </Button>
+        </div>
+      )}
+      {open && (
+        <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+          Add these before checking the shipment in, so they count toward each part's cost.
+        </p>
+      )}
+    </>
+  )
+}
+
 export function PurchaseOrderDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const toast = useToast()
   const { bump } = useReload()
+  const canPlace = useCanPlace()
 
   const [order, setOrder] = useState<PurchaseOrder | null>(null)
   const [lines, setLines] = useState<PurchaseOrderLine[]>([])
@@ -151,6 +334,7 @@ export function PurchaseOrderDetail() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmAll, setConfirmAll] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(false)
   // problem form: line id, 0 = the whole shipment, null = closed
   const [problemFor, setProblemFor] = useState<number | null>(null)
   const [problem, setProblem] = useState<{ kind: ReceivingIssueKind; qty: string; note: string }>({ kind: 'short', qty: '', note: '' })
@@ -159,7 +343,7 @@ export function PurchaseOrderDetail() {
     if (!id) return
     const [{ data: o }, { data: ls }, { data: rs }, { data: is }, { data: ps }] = await Promise.all([
       supabase.from('purchase_orders').select('*').eq('id', id).single(),
-      supabase.from('purchase_order_lines').select('*').eq('po_id', id).order('id'),
+      supabase.from('po_lines_view').select('*').eq('po_id', id).order('id'),
       supabase.from('po_receipts').select('*').eq('po_id', id).order('received_at', { ascending: false }),
       supabase.from('po_receiving_issues').select('*').eq('po_id', id).order('reported_at', { ascending: false }),
       supabase.from('profiles').select('id, name'),
@@ -229,6 +413,16 @@ export function PurchaseOrderDetail() {
     load()
   }
 
+  async function cancelOrder() {
+    if (!confirmCancel) return setConfirmCancel(true)
+    setConfirmCancel(false)
+    const { error: err } = await supabase.schema('erp').rpc('cancel_purchase_order', { p_po_id: Number(id) })
+    if (err) return setError(err.message)
+    toast(`PO #${id} cancelled`)
+    bump()
+    load()
+  }
+
   async function sendProblem() {
     if (problemFor === null || !id) return
     const qty = problem.qty === '' ? null : Number(problem.qty)
@@ -263,7 +457,7 @@ export function PurchaseOrderDetail() {
   return (
     <div>
       <Button variant="ghost" onClick={() => navigate('/purchase-orders')}>
-        ← Incoming orders
+        ← Purchase orders
       </Button>
       <div className="card elev-md" style={{ marginTop: 16, padding: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -284,7 +478,21 @@ export function PurchaseOrderDetail() {
             </p>
             {order.notes && <p style={{ fontSize: 13, marginTop: 4 }}>{order.notes}</p>}
           </div>
-          {statusTag(order.status)}
+          <div style={{ textAlign: 'right' }}>
+            {statusTag(order.status)}
+            {canPlace && !closed && (
+              <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
+                <Button variant="secondary" onClick={() => navigate(`/purchase-orders/${order.id}/edit`)}>
+                  Edit order
+                </Button>
+                {order.status === 'ordered' && (
+                  <button className="btn btn-ghost" onClick={cancelOrder}>
+                    {confirmCancel ? 'Yes, cancel it' : 'Cancel order'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {error && <div style={{ color: 'var(--color-accent)', fontSize: 12, marginTop: 12 }}>{error}</div>}
@@ -294,6 +502,7 @@ export function PurchaseOrderDetail() {
             <tr>
               <th>SKU</th>
               <th>Part</th>
+              {canPlace && <th>Cost each</th>}
               <th>Ordered</th>
               <th>Checked in</th>
               <th>Still to come</th>
@@ -316,6 +525,7 @@ export function PurchaseOrderDetail() {
                       </div>
                     )}
                   </td>
+                  {canPlace && <td>{money(l.cost ?? 0)}</td>}
                   <td>{l.qty_ordered}</td>
                   <td style={{ fontWeight: lineDone ? 700 : 400, color: lineDone ? 'var(--color-accent)' : undefined }}>{l.qty_received}</td>
                   <td>{lineDone ? <span className="muted">—</span> : remaining}</td>
@@ -439,6 +649,15 @@ export function PurchaseOrderDetail() {
                 ))}
               </tbody>
             </table>
+          </>
+        )}
+
+        {canPlace && (
+          <>
+            <p style={{ marginTop: 12 }}>
+              Order total: <b>{money(lines.reduce((s, l) => s + l.qty_ordered * Number(l.cost ?? 0), 0))}</b>
+            </p>
+            <Freight poId={order.id} open={!closed} />
           </>
         )}
 

@@ -26,6 +26,7 @@ import { DealerOrderDetail } from './shop/DealerOrderDetail'
 import { Reports } from './shop/Reports'
 import { Users } from './shop/Users'
 import { PriceCheck } from './shop/PriceCheck'
+import { PurchaseOrderEditor } from './shop/PurchaseOrderEditor'
 import { RequireOwner } from './shop/RequireOwner'
 import { RequireManager } from './shop/RequireManager'
 import { DealerPortalApp } from './dealer-portal/DealerPortalApp'
@@ -66,7 +67,16 @@ function Gate() {
           <Route path="counts" element={<InventoryCounts />} />
           <Route path="counts/:id" element={<InventoryCountDetail />} />
           <Route path="purchase-orders" element={<PurchaseOrders />} />
+          <Route path="purchase-orders/new" element={<PurchaseOrderEditor />} />
           <Route path="purchase-orders/:id" element={<PurchaseOrderDetail />} />
+          <Route
+            path="purchase-orders/:id/edit"
+            element={
+              <RequireManager>
+                <PurchaseOrderEditor />
+              </RequireManager>
+            }
+          />
           <Route
             path="orders"
             element={
