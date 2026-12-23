@@ -2,16 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { money } from '../lib/money'
+import { normalizeSerial, serialMatcher } from '../lib/serials'
 import type { Customer, Invoice, LaborLine, PartLine, Ticket, Warranty } from '../lib/types'
 import { Button } from '../ui/Button'
 import { Field, Input } from '../ui/Field'
 import { Logo } from '../ui/Logo'
 
 const WARRANTY_LABEL: Record<Warranty, string> = { none: 'Billable', warranty: 'Warranty', insurance: 'Insurance' }
-
-function normalize(serial: string) {
-  return serial.trim().toUpperCase()
-}
 
 interface Drone {
   serial: string
@@ -44,9 +41,11 @@ export function DroneHistory() {
       .is('deleted_at', null)
       .not('serial', 'is', null)
       .order('opened_at', { ascending: false })
+    const tickets = (data ?? []) as unknown as (Pick<Ticket, 'serial' | 'nickname' | 'make' | 'model'> & { customers: { name: string } | null })[]
+    const match = serialMatcher(tickets)
     const seen = new Map<string, Drone>()
-    for (const t of (data ?? []) as unknown as (Pick<Ticket, 'serial' | 'nickname' | 'make' | 'model'> & { customers: { name: string } | null })[]) {
-      const key = normalize(t.serial ?? '')
+    for (const t of tickets) {
+      const key = match(t.serial)
       if (!key) continue
       const had = seen.get(key)
       if (had) had.nickname ||= t.nickname?.trim() ?? ''
@@ -62,7 +61,7 @@ export function DroneHistory() {
   }
 
   const shown = useMemo(() => {
-    const q = normalize(query)
+    const q = normalizeSerial(query)
     return drones.filter((d) => `${d.serial} ${d.nickname} ${d.customer}`.toUpperCase().includes(q))
   }, [drones, query])
   const byCustomer = useMemo(() => {
@@ -73,16 +72,17 @@ export function DroneHistory() {
   }, [shown])
 
   async function loadHistory(serial: string) {
-    setSelected(normalize(serial))
     setLoading(true)
-    const key = normalize(serial)
 
     const { data: allTickets } = await supabase
       .from('tickets')
       .select('*')
       .is('deleted_at', null)
       .not('serial', 'is', null)
-    const tickets = (allTickets as Ticket[] | null)?.filter((t) => t.serial && normalize(t.serial) === key) ?? []
+    const match = serialMatcher((allTickets as Ticket[] | null) ?? [])
+    const key = match(serial)
+    setSelected(key)
+    const tickets = (allTickets as Ticket[] | null)?.filter((t) => t.serial && match(t.serial) === key) ?? []
     tickets.sort((a, b) => a.opened_at.localeCompare(b.opened_at))
 
     const ticketIds = tickets.map((t) => t.id)
@@ -208,7 +208,7 @@ export function DroneHistory() {
                 {[drone?.make, drone?.model].filter(Boolean).join(' ') || '—'}
                 {latestNickname ? ` "${latestNickname}"` : ''}
               </div>
-              <div className="muted" style={{ fontSize: 12 }}>S/N {drone?.serial}</div>
+              <div className="muted" style={{ fontSize: 12 }}>S/N {selected}</div>
             </div>
           </div>
 
