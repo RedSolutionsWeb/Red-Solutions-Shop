@@ -70,7 +70,7 @@ const NAV: NavItem[] = [
   { key: 'feedback', label: 'Report a problem', path: '/feedback', count: (c) => (c.openFeedback > 0 ? c.openFeedback : undefined) },
 ]
 
-// The books are a separate site with their own sign-in; techs have no access, so no link.
+// The books are a separate site with their own sign-in; only people who can open them get the link.
 const BOOKS_URL = 'https://red-solutions-books.vercel.app'
 
 const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', sales: 'Sales', tech: 'Tech' }
@@ -100,6 +100,13 @@ function ShellInner({ role, name, userId }: { role: Role; name: string; userId: 
   }, [location])
   const items = NAV.filter((n) => !n.hidden && (!n.ownerOnly || isOwner) && (!n.managerOnly || isManager))
   const toast = useToast()
+  const [hasBooks, setHasBooks] = useState(false)
+  useEffect(() => {
+    supabase
+      .schema('erp')
+      .rpc('my_role')
+      .then(({ data }) => setHasBooks(!!data))
+  }, [userId])
   const [pinOpen, setPinOpen] = useState(false)
   const [pushOn, setPushOn] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
@@ -248,7 +255,7 @@ function ShellInner({ role, name, userId }: { role: Role; name: string; userId: 
           <Button variant="ghost" onClick={() => signOut()}>
             Sign out
           </Button>
-          {isManager && (
+          {hasBooks && (
             <a className="btn btn-secondary" href={BOOKS_URL} target="_blank" rel="noopener noreferrer">
               Books
             </a>
