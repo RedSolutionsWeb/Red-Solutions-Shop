@@ -111,11 +111,7 @@ function Gate() {
           />
           <Route
             path="price-check"
-            element={
-              <RequireOwner>
-                <PriceCheck />
-              </RequireOwner>
-            }
+            element={<PriceCheck />}
           />
           <Route
             path="users"

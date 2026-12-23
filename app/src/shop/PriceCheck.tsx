@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { money } from '../lib/money'
 import { Button } from '../ui/Button'
@@ -34,6 +35,7 @@ const WHY: Record<Unread['status'], string> = {
 export function PriceCheck() {
   const toast = useToast()
   const { bump } = useReload()
+  const [allowed, setAllowed] = useState<boolean | null>(null)
   const [diffs, setDiffs] = useState<Diff[] | null>(null)
   const [unread, setUnread] = useState<Unread[]>([])
   const [checked, setChecked] = useState(0)
@@ -59,7 +61,10 @@ export function PriceCheck() {
   }
 
   useEffect(() => {
-    load()
+    supabase.rpc('can_use_raptor_prices').then(({ data }) => {
+      setAllowed(data === true)
+      if (data === true) load()
+    })
   }, [])
 
   async function decide(d: Diff, accept: boolean) {
@@ -71,6 +76,7 @@ export function PriceCheck() {
     bump()
   }
 
+  if (allowed === false) return <Navigate to="/" replace />
   if (!diffs) return null
 
   return (
@@ -80,7 +86,7 @@ export function PriceCheck() {
         {last
           ? `${checked} parts checked, most recently ${new Date(last).toLocaleString()}. Runs every Sunday night.`
           : 'Nothing checked yet. Runs every Sunday night.'}{' '}
-        A price only changes when you update it here.
+        A price only changes when someone updates it here.
       </p>
       {error && <p style={{ color: 'var(--color-accent)' }}>{error}</p>}
       {paused && (

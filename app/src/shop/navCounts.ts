@@ -31,7 +31,7 @@ const empty: NavCounts = {
 
 // Not live-subscribed — refetched by bumping `reloadKey` after a mutation
 // that would change a count (checking in a ticket, invoicing, etc).
-export function useNavCounts(reloadKey: number, isManager: boolean, isOwner: boolean) {
+export function useNavCounts(reloadKey: number, isManager: boolean, seesRaptor: boolean) {
   const [counts, setCounts] = useState<NavCounts>(empty)
 
   useEffect(() => {
@@ -61,7 +61,7 @@ export function useNavCounts(reloadKey: number, isManager: boolean, isOwner: boo
         dealers = dealersRes.count ?? 0
       }
       let priceDiffs = 0
-      if (isOwner) {
+      if (seesRaptor) {
         const { count } = await supabase.from('raptor_price_diffs').select('sku', { count: 'exact', head: true })
         priceDiffs = count ?? 0
       }
@@ -86,7 +86,7 @@ export function useNavCounts(reloadKey: number, isManager: boolean, isOwner: boo
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reloadKey, isManager, isOwner])
+  }, [reloadKey, isManager, seesRaptor])
 
   return counts
 }

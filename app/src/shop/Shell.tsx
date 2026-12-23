@@ -19,6 +19,8 @@ interface NavItem {
   // "manager" = owner or sales (everything except user management / settings)
   managerOnly?: boolean
   ownerOnly?: boolean
+  // the owner, plus anyone listed in raptor_price_users
+  raptorOnly?: boolean
   // Dealer program isn't in use yet — nav hidden, routes/code untouched.
   // Flip to true whenever a dealer account gets set up.
   hidden?: boolean
@@ -63,7 +65,7 @@ const NAV: NavItem[] = [
     key: 'price-check',
     label: 'Raptor prices',
     path: '/price-check',
-    ownerOnly: true,
+    raptorOnly: true,
     count: (c) => (c.priceDiffs > 0 ? c.priceDiffs : undefined),
   },
   { key: 'users', label: 'Users', path: '/users', ownerOnly: true },
@@ -88,7 +90,11 @@ function ShellInner({ role, name, userId }: { role: Role; name: string; userId: 
   const navigate = useNavigate()
   const location = useLocation()
   const { key } = useReload()
-  const counts = useNavCounts(key, isManager, isOwner)
+  const [seesRaptor, setSeesRaptor] = useState(isOwner)
+  useEffect(() => {
+    supabase.rpc('can_use_raptor_prices').then(({ data }) => setSeesRaptor(data === true))
+  }, [userId])
+  const counts = useNavCounts(key, isManager, seesRaptor)
 
   // Remember the last page visited (other than this feedback form itself)
   // so "Report a problem" can tell what page the issue actually happened
@@ -98,7 +104,7 @@ function ShellInner({ role, name, userId }: { role: Role; name: string; userId: 
       sessionStorage.setItem('rs_last_path', location.pathname + location.search)
     }
   }, [location])
-  const items = NAV.filter((n) => !n.hidden && (!n.ownerOnly || isOwner) && (!n.managerOnly || isManager))
+  const items = NAV.filter((n) => !n.hidden && (!n.ownerOnly || isOwner) && (!n.managerOnly || isManager) && (!n.raptorOnly || seesRaptor))
   const toast = useToast()
   const [hasBooks, setHasBooks] = useState(false)
   useEffect(() => {
