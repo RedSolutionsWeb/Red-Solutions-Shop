@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { money } from '../lib/money'
@@ -13,6 +13,13 @@ function normalize(serial: string) {
   return serial.trim().toUpperCase()
 }
 
+interface Drone {
+  serial: string
+  nickname: string
+  title: string
+  customer: string
+}
+
 interface ServiceEvent {
   ticket: Ticket
   customerName: string
@@ -24,40 +31,49 @@ interface ServiceEvent {
 export function DroneHistory() {
   const [searchParams] = useSearchParams()
   const [query, setQuery] = useState(searchParams.get('serial') ?? '')
-  const [candidates, setCandidates] = useState<{ serial: string; make: string | null; model: string | null }[]>([])
+  const [drones, setDrones] = useState<Drone[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [events, setEvents] = useState<ServiceEvent[]>([])
   const [loading, setLoading] = useState(false)
 
-  async function search(q: string) {
-    setSelected(null)
-    setEvents([])
-    const raw = q.trim()
-    if (!raw) {
-      setCandidates([])
-      return
-    }
-    setLoading(true)
+  /** Every drone we've had a ticket for, under whoever brought it in last. */
+  async function loadDrones() {
     const { data } = await supabase
       .from('tickets')
-      .select('serial, make, model')
-      .ilike('serial', `%${raw}%`)
+      .select('serial, nickname, make, model, customers(name)')
       .is('deleted_at', null)
       .not('serial', 'is', null)
-    setLoading(false)
-    const seen = new Map<string, { serial: string; make: string | null; model: string | null }>()
-    for (const t of data ?? []) {
-      if (!t.serial) continue
-      const key = normalize(t.serial)
-      if (!seen.has(key)) seen.set(key, { serial: t.serial, make: t.make, model: t.model })
+      .order('opened_at', { ascending: false })
+    const seen = new Map<string, Drone>()
+    for (const t of (data ?? []) as unknown as (Pick<Ticket, 'serial' | 'nickname' | 'make' | 'model'> & { customers: { name: string } | null })[]) {
+      const key = normalize(t.serial ?? '')
+      if (!key) continue
+      const had = seen.get(key)
+      if (had) had.nickname ||= t.nickname?.trim() ?? ''
+      else
+        seen.set(key, {
+          serial: key,
+          nickname: t.nickname?.trim() ?? '',
+          title: [t.make, t.model].filter(Boolean).join(' '),
+          customer: t.customers?.name ?? 'No customer',
+        })
     }
-    const list = [...seen.values()]
-    setCandidates(list)
-    if (list.length === 1) loadHistory(list[0].serial)
+    setDrones([...seen.values()])
   }
 
+  const shown = useMemo(() => {
+    const q = normalize(query)
+    return drones.filter((d) => `${d.serial} ${d.nickname} ${d.customer}`.toUpperCase().includes(q))
+  }, [drones, query])
+  const byCustomer = useMemo(() => {
+    const map = new Map<string, Drone[]>()
+    for (const d of [...shown].sort((a, b) => a.customer.localeCompare(b.customer) || a.serial.localeCompare(b.serial)))
+      map.set(d.customer, [...(map.get(d.customer) ?? []), d])
+    return [...map]
+  }, [shown])
+
   async function loadHistory(serial: string) {
-    setSelected(serial)
+    setSelected(normalize(serial))
     setLoading(true)
     const key = normalize(serial)
 
@@ -109,7 +125,8 @@ export function DroneHistory() {
 
   useEffect(() => {
     const initial = searchParams.get('serial')
-    if (initial) search(initial)
+    if (initial) loadHistory(initial)
+    loadDrones()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -119,41 +136,57 @@ export function DroneHistory() {
 
   return (
     <div>
-      <div className="no-print" style={{ maxWidth: 480 }}>
+      <div className="no-print" style={{ maxWidth: 800 }}>
         <h2 style={{ margin: 0 }}>Drone service history</h2>
         <p className="muted" style={{ marginTop: 4 }}>
-          Look up every ticket and invoice tied to a serial number — handy to print off when a drone changes hands.
+          Click a drone to see every ticket and invoice for it — handy to print off when a drone changes hands.
         </p>
-        <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
-          <Field label="Serial number">
+        <div style={{ maxWidth: 360, marginTop: 12 }}>
+          <Field label="Find a drone">
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && search(query)}
-              placeholder="e.g. SN12345"
+              onKeyDown={(e) => e.key === 'Enter' && shown.length === 1 && loadHistory(shown[0].serial)}
+              placeholder="Serial, nickname or customer"
             />
           </Field>
-          <Button variant="primary" onClick={() => search(query)} disabled={loading}>
-            Search
-          </Button>
         </div>
 
-        {candidates.length > 1 && (
-          <div style={{ marginTop: 12 }}>
-            <div className="kicker">Multiple serials match</div>
-            {candidates.map((c) => (
-              <div
-                key={c.serial}
-                style={{ padding: '6px 0', cursor: 'pointer', textDecoration: selected === c.serial ? 'underline' : undefined }}
-                onClick={() => loadHistory(c.serial)}
-              >
-                {[c.make, c.model].filter(Boolean).join(' ') || '—'} — S/N {c.serial}
+        <div style={{ marginTop: 12, maxHeight: 280, overflowY: 'auto' }}>
+          {byCustomer.map(([customer, list]) => (
+            <div key={customer} style={{ display: 'flex', gap: 12, padding: '4px 0', borderBottom: '1px solid var(--color-divider)', fontSize: 12 }}>
+              <div className="muted" style={{ flex: '0 0 190px', padding: '3px 0' }}>{customer}</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                {list.map((d) => {
+                  const active = selected === d.serial
+                  return (
+                    <button
+                      key={d.serial}
+                      type="button"
+                      title={d.title}
+                      disabled={loading}
+                      onClick={() => loadHistory(d.serial)}
+                      style={{
+                        font: 'inherit',
+                        padding: '3px 8px',
+                        cursor: 'pointer',
+                        border: '1px solid var(--color-divider)',
+                        background: active ? 'var(--color-accent)' : 'transparent',
+                        color: active ? 'var(--color-bg)' : 'inherit',
+                      }}
+                    >
+                      {d.serial}
+                      {d.nickname && ` "${d.nickname}"`}
+                    </button>
+                  )
+                })}
               </div>
-            ))}
-          </div>
-        )}
+            </div>
+          ))}
+          {drones.length > 0 && shown.length === 0 && <p className="muted">No drone matches that.</p>}
+        </div>
 
-        {candidates.length === 1 && events.length === 0 && !loading && (
+        {selected && events.length === 0 && !loading && (
           <p className="muted" style={{ marginTop: 12 }}>No service tickets found for that serial.</p>
         )}
       </div>
