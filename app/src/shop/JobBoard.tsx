@@ -37,7 +37,6 @@ export function JobBoard() {
   const [lowStockCount, setLowStockCount] = useState(0)
   const [billedThisMonth, setBilledThisMonth] = useState(0)
   const [draftInvoices, setDraftInvoices] = useState(0)
-  const [invoicedTickets, setInvoicedTickets] = useState<Set<string> | null>(null)
 
   const isManager = identity?.kind === 'staff' && (identity.profile.role === 'owner' || identity.profile.role === 'sales')
 
@@ -45,11 +44,12 @@ export function JobBoard() {
     let cancelled = false
     async function load() {
       const [ticketsRes, customersRes, profilesRes, partsRes, invoicesRes] = await Promise.all([
-        supabase.from('ticket_totals').select('*'),
+        // Done once the invoice is in QuickBooks, so those leave the board.
+        supabase.from('ticket_totals').select('*').or('status.neq.invoiced,invoice_status.is.null,invoice_status.neq.sent'),
         supabase.from('customers').select('*'),
         supabase.from('profiles').select('*'),
         supabase.from('parts_view').select('qty_on_hand,category'),
-        supabase.from('invoices').select('ticket_id,qbo_status,total,date').is('voided_at', null),
+        supabase.from('invoices').select('qbo_status,total,date').is('voided_at', null),
       ])
       if (cancelled) return
       setTickets((ticketsRes.data as BoardTicket[]) ?? [])
@@ -62,8 +62,7 @@ export function JobBoard() {
       ).length
       setLowStockCount(low)
 
-      const invoices = (invoicesRes.data as { ticket_id: string | null; qbo_status: string; total: number; date: string }[]) ?? []
-      if (invoicesRes.data) setInvoicedTickets(new Set(invoices.flatMap((i) => i.ticket_id ?? [])))
+      const invoices = (invoicesRes.data as { qbo_status: string; total: number; date: string }[]) ?? []
       setDraftInvoices(invoices.filter((i) => i.qbo_status === 'draft' || i.qbo_status === 'hold').length)
       const now = new Date()
       const thisMonth = invoices.filter((i) => {
@@ -163,11 +162,16 @@ export function JobBoard() {
                       <span>{tech?.name ?? ''}</span>
                       <strong>{money(t.grand_total)}</strong>
                     </div>
-                    {t.status === 'invoiced' && invoicedTickets && !invoicedTickets.has(t.ticket_id) && <Tag variant="outline">No invoice</Tag>}
+                    {t.status === 'invoiced' && !t.invoice_id && <Tag variant="outline">No invoice</Tag>}
                     {t.warranty !== 'none' && <Tag variant="outline">Warranty claim</Tag>}
                   </div>
                 )
               })}
+              {stage.key === 'invoiced' && (
+                <div className="muted" style={{ fontSize: 12 }}>
+                  Tickets leave here once their invoice is in QuickBooks. Find them under Invoices or Drone history.
+                </div>
+              )}
             </div>
           </div>
         ))}
