@@ -51,7 +51,7 @@ const NAV: NavItem[] = [
     count: (c) => (c.pendingOrders > 0 ? c.pendingOrders : undefined),
   },
   { key: 'dealers', label: 'Dealers', path: '/dealers', managerOnly: true, hidden: !DEALERS_ENABLED, count: (c) => c.dealers },
-  { key: 'invoices', label: 'Invoicing', path: '/invoices', count: (c) => c.invoices },
+  { key: 'invoices', label: 'Invoices', path: '/invoices', count: (c) => c.invoices },
   { key: 'counts', label: 'Inventory count', path: '/counts' },
   {
     key: 'purchase-orders',

@@ -24,7 +24,7 @@ function describePath(path: string | null): string {
     drones: 'Drone history',
     orders: 'Dealer orders',
     dealers: 'Dealers',
-    invoices: 'Invoicing',
+    invoices: 'Invoices',
     counts: 'Inventory count',
     reports: 'Reports',
     users: 'Users',

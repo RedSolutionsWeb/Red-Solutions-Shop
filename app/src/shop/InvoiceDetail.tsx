@@ -161,7 +161,7 @@ export function InvoiceDetail() {
     <div>
       <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between' }}>
         <Button variant="ghost" onClick={() => navigate('/invoices')}>
-          ← Invoicing
+          ← Invoices
         </Button>
         <Button variant="secondary" onClick={() => window.print()}>
           Print

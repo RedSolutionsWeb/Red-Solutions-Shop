@@ -107,7 +107,7 @@ export function Invoicing() {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2 style={{ margin: 0 }}>Invoicing</h2>
+        <h2 style={{ margin: 0 }}>Invoices</h2>
         <div style={{ display: 'flex', gap: 8 }}>
           <Button variant="secondary" onClick={exportAllUnsent}>
             Export all unsent invoices for QuickBooks
