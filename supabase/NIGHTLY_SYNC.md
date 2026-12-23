@@ -51,3 +51,26 @@ confident name match is found in QuickBooks:
   stuck waiting on a missing QuickBooks item (with the part name/SKU for
   each) -- not silence. Only stay fully silent if there was truly
   nothing to sync and nothing held up.
+
+## January 1, 2027: general items replace per-part items
+
+QuickBooks stops tracking stock, and inventory items there can't change type,
+so every part's `qbo_item_id` / `qbo_item_name` moves to one of these
+non-inventory items (created Dec 23 2026, not used before the switch). The
+invoice line keeps the real part name and price.
+
+| QuickBooks item | id | What goes in it |
+|---|---|---|
+| Drone Sales | 912 | whole drones, C31 tops, tank platforms, used drones |
+| Drone Batteries & Chargers | 907 | drone batteries and chargers |
+| Drone Parts Sales | 913 | every other drone part, spreaders included |
+| Trailer Sales | 914 | bare and finished trailers, flight decks, fuel trailers |
+| Tanks, Pumps & Plumbing | 908 | tanks, magnetic pumps, valves, fittings |
+| Generator Sales | 915 | complete generators |
+| Generator & Compressor Parts | 909 | filters, sensors, coils, panels |
+| Air Compressor Sales | 916 | complete compressors |
+| Floor Scrubbers & Sweepers | 910 | complete machines |
+| Floor Scrubber Parts | 911 | brushes, pads, squeegees, filters |
+
+Unchanged: Service Labor (609), winterization (905, 906), Equipment Rental
+(904), Shop Supplies (608), Applicator View, Miscellaneous Shop Parts (903).
