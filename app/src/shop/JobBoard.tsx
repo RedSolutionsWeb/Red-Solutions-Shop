@@ -44,8 +44,8 @@ export function JobBoard() {
     let cancelled = false
     async function load() {
       const [ticketsRes, customersRes, profilesRes, partsRes, invoicesRes] = await Promise.all([
-        // Done once the invoice is in QuickBooks, so those leave the board.
-        supabase.from('ticket_totals').select('*').or('status.neq.invoiced,invoice_status.is.null,invoice_status.neq.sent'),
+        // Finished tickets leave the board: the invoice is in QuickBooks, or it's our own drone and has none.
+        supabase.from('ticket_totals').select('*').or('status.neq.invoiced,invoice_status.neq.sent,and(invoice_status.is.null,in_house.is.false)'),
         supabase.from('customers').select('*'),
         supabase.from('profiles').select('*'),
         supabase.from('parts_view').select('qty_on_hand,category'),
@@ -169,7 +169,7 @@ export function JobBoard() {
               })}
               {stage.key === 'invoiced' && (
                 <div className="muted" style={{ fontSize: 12 }}>
-                  Tickets leave here once their invoice is in QuickBooks. Find them under Invoices or Drone history.
+                  Tickets leave here once their invoice is in QuickBooks. Our own drones leave when they're closed. Find them under Invoices or Drone history.
                 </div>
               )}
             </div>

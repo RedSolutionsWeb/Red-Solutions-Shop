@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { money } from '../lib/money'
 import type { Customer, Invoice, LaborLine, PartLine, Ticket, Warranty } from '../lib/types'
@@ -190,7 +190,7 @@ export function DroneHistory() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                 <strong>{e.ticket.opened_at.slice(0, 10)}</strong>
                 <span className="muted" style={{ fontSize: 12 }}>
-                  Ticket {e.ticket.id} · {e.customerName} · {WARRANTY_LABEL[e.ticket.warranty]}
+                  <Link to={`/tickets/${e.ticket.id}`}>Ticket {e.ticket.id}</Link> · {e.customerName} · {WARRANTY_LABEL[e.ticket.warranty]}
                 </span>
               </div>
               {e.ticket.issue && <div style={{ marginTop: 4 }}>{e.ticket.issue}</div>}
