@@ -37,6 +37,7 @@ export function JobBoard() {
   const [lowStockCount, setLowStockCount] = useState(0)
   const [billedThisMonth, setBilledThisMonth] = useState(0)
   const [draftInvoices, setDraftInvoices] = useState(0)
+  const [invoicedTickets, setInvoicedTickets] = useState<Set<string> | null>(null)
 
   const isManager = identity?.kind === 'staff' && (identity.profile.role === 'owner' || identity.profile.role === 'sales')
 
@@ -48,7 +49,7 @@ export function JobBoard() {
         supabase.from('customers').select('*'),
         supabase.from('profiles').select('*'),
         supabase.from('parts_view').select('qty_on_hand,category'),
-        supabase.from('invoices').select('qbo_status,total,date').is('voided_at', null),
+        supabase.from('invoices').select('ticket_id,qbo_status,total,date').is('voided_at', null),
       ])
       if (cancelled) return
       setTickets((ticketsRes.data as BoardTicket[]) ?? [])
@@ -61,7 +62,8 @@ export function JobBoard() {
       ).length
       setLowStockCount(low)
 
-      const invoices = (invoicesRes.data as { qbo_status: string; total: number; date: string }[]) ?? []
+      const invoices = (invoicesRes.data as { ticket_id: string | null; qbo_status: string; total: number; date: string }[]) ?? []
+      if (invoicesRes.data) setInvoicedTickets(new Set(invoices.flatMap((i) => i.ticket_id ?? [])))
       setDraftInvoices(invoices.filter((i) => i.qbo_status === 'draft' || i.qbo_status === 'hold').length)
       const now = new Date()
       const thisMonth = invoices.filter((i) => {
@@ -161,6 +163,7 @@ export function JobBoard() {
                       <span>{tech?.name ?? ''}</span>
                       <strong>{money(t.grand_total)}</strong>
                     </div>
+                    {t.status === 'invoiced' && invoicedTickets && !invoicedTickets.has(t.ticket_id) && <Tag variant="outline">No invoice</Tag>}
                     {t.warranty !== 'none' && <Tag variant="outline">Warranty claim</Tag>}
                   </div>
                 )

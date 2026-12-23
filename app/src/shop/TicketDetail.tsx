@@ -47,6 +47,7 @@ export function TicketDetail() {
   const [timerDesc, setTimerDesc] = useState('')
   const [now, setNow] = useState(Date.now())
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [closeOpen, setCloseOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [partLines, setPartLines] = useState<PartLine[]>([])
   const [parts, setParts] = useState<PartView[]>([])
@@ -310,6 +311,20 @@ export function TicketDetail() {
     }
     bump()
     navigate(`/invoices/${data}`)
+  }
+
+  /** For our own drones or work we don't bill: the ticket is done, and nothing goes to QuickBooks. */
+  async function closeWithoutInvoice() {
+    if (!ticket) return
+    const { error } = await supabase.from('tickets').update({ status: 'invoiced' }).eq('id', ticket.id)
+    if (error) {
+      toast(error.message)
+      return
+    }
+    setCloseOpen(false)
+    toast(`${ticket.id} closed without an invoice`)
+    bump()
+    load()
   }
 
   if (!ticket) return null
@@ -701,12 +716,50 @@ export function TicketDetail() {
               View invoice {invoiceId}
             </Button>
           ) : (
-            <Button variant="primary" block onClick={createInvoice}>
-              Create invoice &amp; move to Invoiced
-            </Button>
+            <>
+              {ticket.status === 'invoiced' && (
+                <p style={{ fontSize: 13, margin: '0 0 8px' }}>
+                  <strong>Closed without an invoice.</strong> To reopen it, pick another stage.
+                </p>
+              )}
+              <Button variant={ticket.status === 'invoiced' ? 'secondary' : 'primary'} block onClick={createInvoice}>
+                {ticket.status === 'invoiced' ? 'Create an invoice after all' : <>Create invoice &amp; move to Invoiced</>}
+              </Button>
+              {ticket.status !== 'invoiced' && (
+                <Button variant="ghost" block onClick={() => setCloseOpen(true)}>
+                  Close without invoice
+                </Button>
+              )}
+            </>
           )}
         </div>
       </div>
+
+      {closeOpen && (
+        <Dialog
+          title={`Close ${ticket.id} without an invoice?`}
+          onClose={() => setCloseOpen(false)}
+          actions={
+            <>
+              <Button variant="secondary" onClick={() => setCloseOpen(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" disabled={ticketTimers.length > 0} onClick={closeWithoutInvoice}>
+                Close without invoice
+              </Button>
+            </>
+          }
+        >
+          {ticketTimers.length > 0 ? (
+            <p>Someone still has a timer running on this ticket. Stop it first so the hours are saved.</p>
+          ) : (
+            <p>
+              Use this for our own drones or work we aren't billing. Nothing goes to QuickBooks. The notes, labor and parts stay in the
+              drone's history{partsCount > 0 ? ', and the parts used stay out of stock' : ''}.
+            </p>
+          )}
+        </Dialog>
+      )}
 
       {deleteOpen && (
         <Dialog

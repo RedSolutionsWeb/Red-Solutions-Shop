@@ -51,6 +51,7 @@ export function RetailSale() {
   function pickCustomer(id: string) {
     setCustomerId(id)
     const c = customers.find((c) => String(c.id) === id)
+    setTaxExempt(c?.tax_exempt ?? false)
     if (c) {
       setName(c.name)
       setContact(c.contact ?? '')
