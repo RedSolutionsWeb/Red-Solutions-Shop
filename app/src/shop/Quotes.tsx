@@ -61,7 +61,7 @@ export function Quotes() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
         <div>
-          <h2 style={{ margin: 0 }}>Quotes</h2>
+          <h2 style={{ margin: 0 }}>Quotes and Invoicing</h2>
           <p className="muted" style={{ margin: '4px 0 0' }}>
             Price it before you sell it. Approving a quote turns it into the invoice (or puts a repair's parts and labor on its ticket).
           </p>

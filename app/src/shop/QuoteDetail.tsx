@@ -239,7 +239,7 @@ export function QuoteDetail() {
 
   return (
     <div>
-      <button className="btn btn-ghost" style={{ paddingLeft: 0 }} onClick={() => navigate('/quotes')}>← Quotes</button>
+      <button className="btn btn-ghost" style={{ paddingLeft: 0 }} onClick={() => navigate('/quotes')}>← Quotes and Invoicing</button>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginTop: 8 }}>
         <div>
           <div className="kicker">{q.is_template ? 'Template' : q.kind === 'repair' ? `Repair quote · ticket ${q.ticket_id}` : 'Sale quote'} · {q.id}</div>
