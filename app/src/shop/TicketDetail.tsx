@@ -170,7 +170,7 @@ export function TicketDetail() {
   const partsTotal = partLines.reduce((s, p) => s + Number(p.qty) * Number(p.price), 0)
   const partsCount = partLines.reduce((s, p) => s + Number(p.qty), 0)
   const subtotal = laborTotal + partsTotal
-  const taxable = ticket?.warranty === 'none'
+  const taxable = ticket?.warranty === 'none' && !customer?.tax_exempt
   const tax = taxable ? Math.round(subtotal * settings.tax_rate * 100) / 100 : 0
   const grand = subtotal + tax
 
