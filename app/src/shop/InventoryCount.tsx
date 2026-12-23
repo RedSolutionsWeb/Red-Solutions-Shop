@@ -15,14 +15,34 @@ const AIRCRAFT = [
   { key: 'C31', label: 'Ceres Air C31' },
 ]
 
+type CountRow = InventoryCount & { inventory_count_lines: { count: number }[] }
+const partsCounted = (c: CountRow) => c.inventory_count_lines[0]?.count ?? 0
+
 export function InventoryCounts() {
   const navigate = useNavigate()
-  const [counts, setCounts] = useState<InventoryCount[]>([])
+  const toast = useToast()
+  const { identity } = useAuth()
+  const canDelete = identity?.kind === 'staff' && identity.profile.role !== 'tech'
+  const [counts, setCounts] = useState<CountRow[]>([])
   const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState<CountRow | null>(null)
 
   async function load() {
-    const { data } = await supabase.from('inventory_counts').select('*').order('started_at', { ascending: false })
-    setCounts((data as InventoryCount[]) ?? [])
+    const { data } = await supabase
+      .from('inventory_counts')
+      .select('*, inventory_count_lines(count)')
+      .order('started_at', { ascending: false })
+    setCounts((data as CountRow[]) ?? [])
+  }
+
+  async function deleteCount() {
+    if (!deleting) return
+    setBusy(true)
+    const { error } = await supabase.rpc('delete_inventory_count', { p_count_id: deleting.id })
+    setBusy(false)
+    setDeleting(null)
+    toast(error ? error.message : 'Count deleted')
+    load()
   }
 
   useEffect(() => {
@@ -65,6 +85,7 @@ export function InventoryCounts() {
         <thead>
           <tr>
             <th>Started</th>
+            <th>Parts counted</th>
             <th>Status</th>
             <th />
           </tr>
@@ -73,15 +94,49 @@ export function InventoryCounts() {
           {counts.map((c) => (
             <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/counts/${c.id}`)}>
               <td>{new Date(c.started_at).toLocaleString()}</td>
+              <td>{partsCounted(c)}</td>
               <td>{statusTag(c.status)}</td>
-              <td>
+              <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
                 <button className="btn btn-ghost">Open</button>
+                {canDelete && c.status !== 'applied' && (
+                  <button
+                    className="btn btn-ghost"
+                    style={{ marginLeft: 12 }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setDeleting(c)
+                    }}
+                  >
+                    Delete
+                  </button>
+                )}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       {counts.length === 0 && <div className="muted" style={{ padding: 16 }}>No counts yet.</div>}
+
+      {deleting && (
+        <Dialog
+          title="Delete this count?"
+          onClose={() => setDeleting(null)}
+          actions={
+            <>
+              <Button variant="secondary" onClick={() => setDeleting(null)}>
+                Keep it
+              </Button>
+              <Button variant="primary" onClick={deleteCount} disabled={busy}>
+                Delete count
+              </Button>
+            </>
+          }
+        >
+          {partsCounted(deleting) > 0
+            ? `The count from ${new Date(deleting.started_at).toLocaleString()} has ${partsCounted(deleting)} part${partsCounted(deleting) === 1 ? '' : 's'} counted${deleting.status === 'open' ? ' and is still in progress' : ''}. Those numbers will be gone for good. Inventory doesn't change.`
+            : `Nothing was counted on the one from ${new Date(deleting.started_at).toLocaleString()}. Inventory doesn't change.`}
+        </Dialog>
+      )}
     </div>
   )
 }
