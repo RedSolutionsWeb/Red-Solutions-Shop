@@ -133,6 +133,8 @@ export interface InventoryCountLine {
   counted_qty: number
   counted_at: string
   counted_by: string | null
+  /** Nobody counted it, so finishing the count filled in a zero. */
+  auto_zero: boolean
 }
 
 export interface Bundle {

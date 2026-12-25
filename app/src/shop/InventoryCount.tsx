@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthContext'
@@ -31,6 +31,7 @@ export function InventoryCounts() {
     const { data } = await supabase
       .from('inventory_counts')
       .select('*, inventory_count_lines(count)')
+      .eq('inventory_count_lines.auto_zero', false)
       .order('started_at', { ascending: false })
     setCounts((data as CountRow[]) ?? [])
   }
@@ -141,6 +142,27 @@ export function InventoryCounts() {
   )
 }
 
+/** One part's box. Shows what's saved, even when someone else saved it, unless you're typing in it. */
+function CountInput({ saved, onSave }: { saved: number | null; onSave: (value: string) => Promise<void> }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <input
+      className="input"
+      style={{ width: 90 }}
+      type="number"
+      min={0}
+      value={draft ?? saved ?? ''}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={async () => {
+        // Just clicking through a box must not put an old number back over someone else's.
+        if (draft !== null && draft !== '' && draft !== String(saved)) await onSave(draft)
+        setDraft((d) => (d === draft ? null : d))
+      }}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
+  )
+}
+
 export function InventoryCountDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -158,9 +180,14 @@ export function InventoryCountDetail() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [finishOpen, setFinishOpen] = useState(false)
+  const [applyOpen, setApplyOpen] = useState(false)
+  const [zeroUncounted, setZeroUncounted] = useState(true)
 
+  const linesAsked = useRef(0)
   async function load() {
     if (!id) return
+    linesAsked.current++
     const [{ data: c }, { data: ls }, { data: ps }, { data: profs }] = await Promise.all([
       supabase.from('inventory_counts').select('*').eq('id', id).single(),
       supabase.from('inventory_count_lines').select('*').eq('count_id', id),
@@ -177,6 +204,37 @@ export function InventoryCountDetail() {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
+
+  // While a count is open, pick up what the other person enters (and when they finish or cancel it).
+  const open = count?.status === 'open'
+  useEffect(() => {
+    if (!id || !open) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    async function refresh() {
+      if (!document.hidden) {
+        const asked = ++linesAsked.current
+        const [{ data: c }, { data: ls }] = await Promise.all([
+          supabase.from('inventory_counts').select('*').eq('id', id).maybeSingle(),
+          supabase.from('inventory_count_lines').select('*').eq('count_id', id),
+        ])
+        if (stopped) return
+        // A save made while this was loading is newer than what came back.
+        if (ls && asked === linesAsked.current) setLines(ls as InventoryCountLine[])
+        if (c && (c as InventoryCount).status !== 'open') {
+          load()
+          return
+        }
+      }
+      timer = setTimeout(refresh, 4000)
+    }
+    timer = setTimeout(refresh, 4000)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, open])
 
   const lineBySku = useMemo(() => Object.fromEntries(lines.map((l) => [l.sku, l])), [lines])
 
@@ -196,15 +254,17 @@ export function InventoryCountDetail() {
 
   async function saveCount(sku: string, value: string) {
     if (!id) return
-    const qty = Number(value)
+    const qty = Math.floor(Number(value))
     if (!Number.isFinite(qty) || qty < 0) return
-    const { error: err } = await supabase.rpc('count_line_upsert', { p_count_id: Number(id), p_sku: sku, p_qty: Math.floor(qty) })
+    const { error: err } = await supabase.rpc('count_line_upsert', { p_count_id: Number(id), p_sku: sku, p_qty: qty })
     if (err) {
-      setError(err.message)
+      setError(`${sku} wasn't saved: ${err.message}`)
       return
     }
     setError('')
-    load()
+    const asked = ++linesAsked.current
+    const { data } = await supabase.from('inventory_count_lines').select('*').eq('count_id', id)
+    if (data && asked === linesAsked.current) setLines(data as InventoryCountLine[])
   }
 
   async function finishCount() {
@@ -212,6 +272,7 @@ export function InventoryCountDetail() {
     setBusy(true)
     const { error: err } = await supabase.rpc('complete_inventory_count', { p_count_id: Number(id) })
     setBusy(false)
+    setFinishOpen(false)
     if (err) {
       setError(err.message)
       return
@@ -236,8 +297,9 @@ export function InventoryCountDetail() {
   async function applyCount() {
     if (!id) return
     setBusy(true)
-    const { error: err } = await supabase.rpc('apply_inventory_count', { p_count_id: Number(id) })
+    const { error: err } = await supabase.rpc('apply_inventory_count', { p_count_id: Number(id), p_zero_uncounted: zeroUncounted })
     setBusy(false)
+    setApplyOpen(false)
     if (err) {
       setError(err.message)
       return
@@ -267,8 +329,9 @@ export function InventoryCountDetail() {
   }
 
   if (count.status !== 'open') {
-    const uncounted = parts.length - lines.length
-    const mismatched = lines.filter((l) => l.counted_qty !== l.system_qty)
+    const zeroed = lines.filter((l) => l.auto_zero)
+    const counted = lines.length - zeroed.length
+    const mismatched = lines.filter((l) => !l.auto_zero && l.counted_qty !== l.system_qty)
     return (
       <div>
         <Button variant="ghost" onClick={() => navigate('/counts')}>
@@ -280,15 +343,47 @@ export function InventoryCountDetail() {
               Count from {new Date(count.started_at).toLocaleDateString()}
             </h3>
             {count.status === 'completed' && isManager && (
-              <Button variant="primary" onClick={applyCount} disabled={busy}>
+              <Button variant="primary" onClick={() => setApplyOpen(true)} disabled={busy}>
                 Apply to inventory
               </Button>
             )}
             {count.status === 'applied' && <Tag variant="neutral">Applied {new Date(count.applied_at!).toLocaleString()}</Tag>}
           </div>
           <p className="muted" style={{ fontSize: 13 }}>
-            {lines.length} parts counted, {uncounted} not counted, {mismatched.length} don't match the system.
+            {counted} parts counted, {mismatched.length} of them don't match the system.
+            {zeroed.length > 0 &&
+              (count.status === 'applied'
+                ? ` ${zeroed.length} more showed stock but weren't counted, so they were set to 0.`
+                : ` ${zeroed.length} more show stock but weren't counted. They'll be set to 0 when this is applied.`)}
           </p>
+          {error && <div style={{ color: 'var(--color-accent)', fontSize: 12 }}>{error}</div>}
+          {applyOpen && (
+            <Dialog
+              title="Apply this count to inventory?"
+              onClose={() => setApplyOpen(false)}
+              actions={
+                <>
+                  <Button variant="secondary" onClick={() => setApplyOpen(false)}>
+                    Not yet
+                  </Button>
+                  <Button variant="primary" onClick={applyCount} disabled={busy}>
+                    Apply to inventory
+                  </Button>
+                </>
+              }
+            >
+              <p style={{ marginTop: 0 }}>
+                {mismatched.length} counted part{mismatched.length === 1 ? '' : 's'} will change to what was counted. This can't be undone.
+              </p>
+              {zeroed.length > 0 && (
+                <label className="radio">
+                  <input type="checkbox" checked={zeroUncounted} onChange={(e) => setZeroUncounted(e.target.checked)} />
+                  <span className="dot" />
+                  Set the {zeroed.length} part{zeroed.length === 1 ? '' : 's'} nobody counted to 0. Uncheck this if only part of the shop was counted.
+                </label>
+              )}
+            </Dialog>
+          )}
 
           <table className="table" style={{ marginTop: 12 }}>
             <thead>
@@ -316,7 +411,7 @@ export function InventoryCountDetail() {
                       <td>{part?.name ?? l.sku}</td>
                       <td>{l.system_qty}</td>
                       <td>{l.qbo_qty ?? '—'}</td>
-                      <td>{l.counted_qty}</td>
+                      <td>{l.auto_zero ? <>0 <span className="muted" style={{ fontSize: 11 }}>not counted</span></> : l.counted_qty}</td>
                       <td style={{ color: diffSystem !== 0 ? 'var(--color-accent)' : undefined, fontWeight: diffSystem !== 0 ? 700 : 400 }}>
                         {diffSystem > 0 ? `+${diffSystem}` : diffSystem}
                       </td>
@@ -339,6 +434,8 @@ export function InventoryCountDetail() {
     )
   }
 
+  const uncounted = parts.filter((p) => p.category !== 'Service' && p.qty_on_hand !== 0 && !lineBySku[p.sku]).length
+
   return (
     <div>
       <Button variant="ghost" onClick={() => navigate('/counts')}>
@@ -350,11 +447,33 @@ export function InventoryCountDetail() {
           <Button variant="ghost" onClick={() => setCancelOpen(true)} disabled={busy}>
             Cancel count
           </Button>
-          <Button variant="primary" onClick={finishCount} disabled={busy}>
+          <Button variant="primary" onClick={() => setFinishOpen(true)} disabled={busy}>
             Finish count
           </Button>
         </div>
       </div>
+
+      {finishOpen && (
+        <Dialog
+          title="Finish this count?"
+          onClose={() => setFinishOpen(false)}
+          actions={
+            <>
+              <Button variant="secondary" onClick={() => setFinishOpen(false)}>
+                Keep counting
+              </Button>
+              <Button variant="primary" onClick={finishCount} disabled={busy}>
+                Finish count
+              </Button>
+            </>
+          }
+        >
+          This ends it for everyone counting, and it can't be reopened.{' '}
+          {uncounted > 0
+            ? `Parts showing stock that nobody has counted: ${uncounted}. Those will go to 0 when the count is approved.`
+            : 'Every part that shows stock has been counted.'}
+        </Dialog>
+      )}
 
       {cancelOpen && (
         <Dialog
@@ -415,17 +534,12 @@ export function InventoryCountDetail() {
                 <td>{p.name}</td>
                 <td>{p.qty_on_hand}</td>
                 <td>
-                  <input
-                    className="input"
-                    style={{ width: 90 }}
-                    type="number"
-                    min={0}
-                    defaultValue={line ? line.counted_qty : ''}
-                    key={line ? `${p.sku}-${line.counted_qty}` : p.sku}
-                    onBlur={(e) => e.target.value !== '' && saveCount(p.sku, e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                  />
-                  {line && <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--color-accent)' }}>saved</span>}
+                  <CountInput saved={line ? line.counted_qty : null} onSave={(v) => saveCount(p.sku, v)} />
+                  {line && (
+                    <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--color-accent)' }}>
+                      saved{line.counted_by && profiles[line.counted_by] ? ` by ${profiles[line.counted_by].name}` : ''}
+                    </span>
+                  )}
                 </td>
               </tr>
             )
